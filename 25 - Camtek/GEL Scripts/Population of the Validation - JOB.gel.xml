@@ -1,0 +1,535 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Population of the Validation - JOB" code="Population_of_the_Validation_J" version_id="5149185" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Population of the Validation - JOB - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description Turn On Turn Off Reset Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5215659" name="Turn On" type="stepCustomAction">
+        <page_text>Action Name Action ID TurnOn Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+		<sql:query dataSource="${connect}" escapeText="false" var="valid_ready">
+					<![CDATA[	
+						select
+						 p.id,p.tfs_num
+						from odf_ca_project p
+						join odf_ca_task ot on ot.feat_int = p.id
+						join prtask t on t.prid = ot.id
+						join odf_ca_inv ci on ci.id = t.prprojectid
+						where p.valid_ready = 0 and (p.tfs_num != '' and tfs_num is not null) 
+						and ot.feat_int is not null and ci.type_in in ('3','6')
+                                                and ot.feature_status = '2' and t.pristask=1 
+						group by p.id
+						having sum(case when t.prpctcomplete <> 1 then 1 else 0 end) = 0
+						
+					]]]]><![CDATA[>
+		</sql:query>
+				
+	<core:if test="${valid_ready.getRowCount() != 0 }">		
+		<core:forEach var="rowID" items="${valid_ready.rows}" indexVar="index">	
+
+								<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+								<gel:log>${restResource}</gel:log>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										
+										
+										{
+									  "d": [
+										{
+										  "p_valid_ready": true,
+                                                                                  "p_Population_of_Va": "1",
+										  "_internalId": ${rowID.id}
+										}
+									  ]
+									}
+		
+									]]]]><![CDATA[>
+
+								</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGsonPutFeatures}</gel:log>
+								<!-- end PUT api -->
+								
+								
+								
+								
+								<!--Update complete-->
+								
+								<sql:query dataSource="${connect}" escapeText="false" var="TaskUC">
+									<![CDATA[	
+									SELECT t.prid
+									FROM odf_ca_project  p
+									join prtask t on t.prprojectid = p.id
+									join odf_ca_task ot on ot.id = t.prid 
+									where  p.id =  ${rowID.id}
+									and ot.phase_milestone = '1'
+									
+									]]]]><![CDATA[>
+								</sql:query>
+								<core:if test="${TaskUC.getRowCount() != 0 }">	
+									<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${rowID.id}/tasks/${TaskUC.rows[0].prid}"/>
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									<core:set var="restBody" encode="false">
+										
+									<![CDATA[
+										{
+										  "percentComplete":1
+										}
+									]]]]><![CDATA[>		
+
+									</core:set>
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									<core:choose>
+										<core:when test="${restConnection.getResponseCode() == 200}">
+											<gel:log >success : 200 </gel:log>
+											<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+										</core:when>
+										<core:otherwise>
+											<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+											<gel:log >${restConnection.getResponseCode()}</gel:log>
+											<gel:log >${restConnection.getErrorStream()}</gel:log>
+											<gel:log >NOT success </gel:log>
+										</core:otherwise>
+									</core:choose>
+									<core:new var="isr" className="java.io.InputStreamReader">
+										<core:arg type="java.io.InputStream" value="${is}"/>
+									</core:new>
+									<core:new var="br" className="java.io.BufferedReader">
+										<core:arg type="java.io.Reader" value="${isr}"/>
+									</core:new>
+									<core:new var="response" className="java.lang.StringBuffer"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+									<core:while test="${nextLine != null}">
+										<core:expr value="${response.append(nextLine)}"/>
+										<core:set var="nextLine" value="${br.readLine()}"/>
+									</core:while>
+									<core:expr value="${br.close()}"/>
+									<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+									<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+									<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+									<gel:log level="INFO">Update task to 100:${prjGsonPutFeatures}</gel:log>
+								</core:if>
+								
+								
+								
+						<gel:log >Send mail</gel:log>
+							
+						<!--dmitrid@camtek.com -->	 
+							   <gel:email from="username@mailserver.com"  subject="Feature ${rowID.tfs_num} is ready for validation" to="dmitrid@camtek.com"> 
+							   
+							   
+							   
+									<![CDATA[
+									
+									<table  style="border: 2px solid black; padding: 2%; display: inline-block; overflow: hidden; width: 100%;" >
+										<p ><strong>  Dear Dobritski Dmitri</strong><br><br></p>
+										<p>Feature ${rowID.tfs_num} is ready for validation</p> 
+										<td style=" border: 1px solid black; border-collapse: collapse;">
+														<div>
+															<a href="${XOGURL}/pm/#/project/${rowID.id}/details" 
+															   target="_blank">
+																Link
+															</a>
+														</div>
+										</td>  
+																			
+								
+									<![CDATA[	
+											
+										<p><strong><br></strong></p>
+										<p><em>This is an automated email. Please do not reply to this email.</em></p>
+										</table> 
+									]]]]><![CDATA[>
+								</gel:email>
+		</core:forEach>	
+
+
+
+	</core:if>
+</gel:script>]]></gel>
+      </action>
+      <action id="5215660" name="Turn Off" type="stepCustomAction">
+        <page_text>Action Name Action ID TurnOff Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+		<sql:query dataSource="${connect}" escapeText="false" var="valid_ready">
+					<![CDATA[	
+						select
+						 p.id,p.tfs_num
+						from odf_ca_project p
+						join odf_ca_task ot on ot.feat_int = p.id
+						join prtask t on t.prid = ot.id
+						join odf_ca_inv ci on ci.id = t.prprojectid
+						where p.valid_ready = 1 and (p.tfs_num != '' and p.tfs_num is not null) 
+						and ot.feat_int is not null and ci.type_in in ('3','6')  AND ot.feature_status = '2' and t.pristask=1 
+						group by p.id
+						having sum(case when t.prpctcomplete < 1 then 1 else 0 end) >= 1
+						
+					]]]]><![CDATA[>
+		</sql:query>
+				
+	<core:if test="${valid_ready.getRowCount() != 0 }">		
+		<core:forEach var="rowID" items="${valid_ready.rows}" indexVar="index">	
+
+								<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+								<gel:log>${restResource}</gel:log>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										
+										
+										{
+									  "d": [
+										{
+										  "p_valid_ready": false,
+                                                                                  "p_Population_of_Va": "2",
+										  "_internalId": ${rowID.id}
+										}
+									  ]
+									}
+		
+									]]]]><![CDATA[>
+
+								</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGsonPutFeatures}</gel:log>
+								<!-- end PUT api -->
+								
+								
+								
+								
+								<!--Update complete-->
+								
+								<sql:query dataSource="${connect}" escapeText="false" var="TaskUC">
+									<![CDATA[	
+									SELECT t.prid
+									FROM odf_ca_project  p
+									join prtask t on t.prprojectid = p.id
+									join odf_ca_task ot on ot.id = t.prid 
+									where  p.id =  ${rowID.id}
+									and ot.phase_milestone = '1'
+									
+									]]]]><![CDATA[>
+								</sql:query>
+									<core:if test="${TaskUC.getRowCount() != 0 }">		
+									
+									<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${rowID.id}/tasks/${TaskUC.rows[0].prid}"/>
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									<core:set var="restBody" encode="false">
+										
+									<![CDATA[
+										{
+										  "percentComplete":0
+										}
+									]]]]><![CDATA[>		
+
+									</core:set>
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									<core:choose>
+										<core:when test="${restConnection.getResponseCode() == 200}">
+											<gel:log >success : 200 </gel:log>
+											<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+										</core:when>
+										<core:otherwise>
+											<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+											<gel:log >${restConnection.getResponseCode()}</gel:log>
+											<gel:log >${restConnection.getErrorStream()}</gel:log>
+											<gel:log >NOT success </gel:log>
+										</core:otherwise>
+									</core:choose>
+									<core:new var="isr" className="java.io.InputStreamReader">
+										<core:arg type="java.io.InputStream" value="${is}"/>
+									</core:new>
+									<core:new var="br" className="java.io.BufferedReader">
+										<core:arg type="java.io.Reader" value="${isr}"/>
+									</core:new>
+									<core:new var="response" className="java.lang.StringBuffer"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+									<core:while test="${nextLine != null}">
+										<core:expr value="${response.append(nextLine)}"/>
+										<core:set var="nextLine" value="${br.readLine()}"/>
+									</core:while>
+									<core:expr value="${br.close()}"/>
+									<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+									<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+									<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+									<gel:log level="INFO">Update task to 100:${prjGsonPutFeatures}</gel:log>
+								</core:if>
+								
+								
+									<gel:log >Send mail</gel:log>
+							
+						<!--dmitrid@camtek.com -->
+									 
+							   <gel:email from="username@mailserver.com"  subject="Feature ${rowID.tfs_num} is not ready for validation" to="dmitrid@camtek.com"> 
+
+									<![CDATA[
+									
+									<table  style="border: 2px solid black; padding: 2%; display: inline-block; overflow: hidden; width: 100%;" >
+										<p ><strong>  Dear Dobritski Dmitri</strong><br><br></p>
+										<p>Feature ${rowID.tfs_num} is no longer Ready for Validation </p> 
+										<p>additional work is still required on tasks currently marked In Progress.</p>
+										<p>A new notification will be sent once it becomes Ready for Validation again.</p>
+										<td style=" border: 1px solid black; border-collapse: collapse;">
+														<div>
+															<a href="${XOGURL}/pm/#/project/${rowID.id}/details" 
+															   target="_blank">
+																Link
+															</a>
+														</div>
+										</td>  
+																			
+								
+									<![CDATA[	
+											
+										<p><strong><br></strong></p>
+										<p><em>This is an automated email. Please do not reply to this email.</em></p>
+										</table> 
+									]]]]><![CDATA[>
+								</gel:email>
+		</core:forEach>	
+		
+	
+		
+
+	</core:if>
+</gel:script>]]></gel>
+      </action>
+      <action id="5215661" name="Reset" type="stepCustomAction">
+        <page_text>Action Name Action ID Reset Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+							
+							
+
+		<sql:update dataSource="${connect}" escapeText="false" var="valid_readyReset">
+						<![CDATA[	
+							UPDATE odf_ca_project p
+							SET Population_of_Va = '0'
+							WHERE Population_of_Va IN ('1','2')
+						]]]]><![CDATA[>
+		</sql:update>
+		<gel:log>${valid_readyReset}</gel:log>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Population of the Validation - JOB - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

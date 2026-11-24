@@ -1,0 +1,740 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="TFS update project type feature and change name &amp;status task v1" code="TFS_UPDATE_PROJECTV1" version_id="5153188" mode="Active" primary_object="Project" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="false">
+    <condition>( ( ( ( ( ( Project TFS Number != null ) and ( Project Financial Status = Project Financial Status [Previous Value] ) ) and ( ( ( ( ( ( ( ( ( ( ( ( ( ( Project Parent != Project Parent [Previous Value] ) or ( Project Project Name != Project Project Name [Previous Value] ) ) or ( Project Feature Type != Project Feature Type [Previous Value] ) ) or ( Project Start != Project Start [Previous Value] ) ) or ( Project Finish != Project Finish [Previous Value] ) ) or ( Project Ready For Delivery != Project Ready For Delivery [Previous Value] ) ) or ( Project Description != Project Description [Previous Value] ) ) or ( Project Customer != Project Customer [Previous Value] ) ) or ( Project Customer Territory != Project Customer Territory [Previous Value] ) ) or ( Project Priority != Project Priority [Previous Value] ) ) or ( Project SW Version != Project SW Version [Previous Value] ) ) or ( Project Project Initiator != Project Project Initiator [Previous Value] ) ) or ( Project Manager != Project Manager [Previous Value] ) ) or ( Project Parent != Project Parent [Previous Value] ) ) ) or ( Project Feature Status != Project Feature Status [Previous Value] ) ) or ( ( ( Project Original TFS Number != Project Original TFS Number [Previous Value] ) and ( Project Original TFS Number != '' ) ) and ( Project Original TFS Number != null ) ) ) or ( ( Project Commitment Date != Project Commitment Date [Previous Value] ) and ( ( Project Camtek Investment Type = 'Feature' ) or ( Project Camtek Investment Type = 'SW Project' ) ) ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( ( ( ( Project TFS Number != null ) and ( Project Financial Status = Project Financial Status [Previous Value] ) ) and ( ( ( ( ( ( ( ( ( ( ( ( ( ( Project Parent != Project Parent [Previous Value] ) or ( Project Project Name != Project Project Name [Previous Value] ) ) or ( Project Feature Type != Project Feature Type [Previous Value] ) ) or ( Project Start != Project Start [Previous Value] ) ) or ( Project Finish != Project Finish [Previous Value] ) ) or ( Project Ready For Delivery != Project Ready For Delivery [Previous Value] ) ) or ( Project Description != Project Description [Previous Value] ) ) or ( Project Customer != Project Customer [Previous Value] ) ) or ( Project Customer Territory != Project Customer Territory [Previous Value] ) ) or ( Project Priority != Project Priority [Previous Value] ) ) or ( Project SW Version != Project SW Version [Previous Value] ) ) or ( Project Project Initiator != Project Project Initiator [Previous Value] ) ) or ( Project Manager != Project Manager [Previous Value] ) ) or ( Project Parent != Project Parent [Previous Value] ) ) ) or ( Project Feature Status != Project Feature Status [Previous Value] ) ) or ( ( ( Project Original TFS Number != Project Original TFS Number [Previous Value] ) and ( Project Original TFS Number != '' ) ) and ( Project Original TFS Number != null ) ) ) or ( ( Project Commitment Date != Project Commitment Date [Previous Value] ) and ( ( Project Camtek Investment Type = 'Feature' ) or ( Project Camtek Investment Type = 'SW Project' ) ) ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisProject Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: TFS update project type feature and change name &amp;status task v1 - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description update fields tfs Update tasks of feature Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5219662" name="update fields tfs" type="stepCustomAction">
+        <page_text>Action Name Action ID update_fields_tfs Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="ProjectDate">
+								<![CDATA[	
+									  SELECT TO_CHAR(NOW(), 'YYYY-MM-DD"T"00:00:00') as CURRENT_DATE_,p.tfs_num,
+										i.id,
+										REPLACE(REPLACE(i.name, '\', '\\'), '"', '\"') AS name,
+										i.code,
+										TO_CHAR(i.Schedule_Start, 'YYYY-MM-DD') AS Schedule_Start_Date, 
+										TO_CHAR(i.Schedule_Finish, 'YYYY-MM-DD') AS Schedule_Finish_Date,
+										CASE 
+										  WHEN i.Description IS NOT NULL AND TRIM(i.Description) <> '' 
+										  THEN '<p>' || 
+											   REPLACE(
+												 REPLACE(
+												   REPLACE(
+													 REPLACE(
+													   REPLACE(i.Description, '\', '\\'),
+													   '"', '\"'
+													 ),
+													 '<', '&lt;'
+												   ),
+												   '>', '&gt;'
+												 ),
+												 CHR(10), '<br>'
+											   ) || '</p>' 
+										  ELSE i.Description 
+										END AS Description,
+										COALESCE(TO_CHAR(p.commitment_date, 'YYYY-MM-DD'), '') AS commitment_date_string,
+										p.project_priority,
+										p.customer_camtek,
+										p.territory_cam,
+										p.sw_version,
+										i.manager_id,
+										p.valid_ready,
+										p.cmtk_feature_status,
+										(select email from srm_resources  where user_id =i.manager_id ) as manager_id_name,
+										REPLACE(REPLACE((SELECT name 
+														 FROM inv_investments 
+														 WHERE id = i.parent_id), '\', '\\'), '"', '\"') AS odf_assoc_parent_name,
+										COALESCE(
+											REPLACE(REPLACE((SELECT name 
+															 FROM cmn_lookups_v 
+															 WHERE language_code = 'en' 
+															   AND is_active = 1 
+															   AND lookup_type = 'CAMTEK_CUST' 
+															   AND lookup_code = customer_camtek), '\', '\\'), '"', '\"'), 
+											''
+										) AS customer_camtek_name,
+
+										COALESCE(
+											REPLACE(REPLACE((SELECT name 
+															 FROM cmn_lookups_v 
+															 WHERE language_code = 'en' 
+															   AND is_active = 1 
+															   AND lookup_type = 'TERRITORY_CAM' 
+															   AND lookup_code = territory_cam), '\', '\\'), '"', '\"'), 
+											''
+										) AS territory_cam_name,
+										COALESCE(
+												REPLACE(REPLACE((SELECT name 
+																 FROM cmn_lookups_v 
+																 WHERE language_code = 'en' 
+																   AND is_active = 1 
+																   AND lookup_type = 'SW_VERSION' 
+																   AND lookup_code = sw_version), '\', '\\'), '"', '\"'), 
+												''
+											) AS sw_version_name,
+												  COALESCE( 
+											REPLACE(REPLACE((SELECT name 
+															 FROM cmn_lookups_v 
+															 WHERE language_code = 'en' 
+															   AND is_active = 1 
+															   AND lookup_type = 'PROJECT_PRIORITY' 
+															   AND lookup_code = project_priority), '\', '\\'), '"', '\"'), 
+											''
+										) AS PROJECT_PRIORITY_name,
+										COALESCE(
+											REPLACE(REPLACE((SELECT name 
+															 FROM cmn_lookups_v 
+															 WHERE language_code = 'en' 
+															   AND is_active = 1 
+															   AND lookup_type = 'CAMTEK_FEATURE_STATUS' 
+															   AND lookup_code = p.cmtk_feature_status), '\', '\\'), '"', '\"'), 
+											''
+										) AS cmtk_feature_status_name,
+										CAST(orig_tfs AS numeric) AS orig_tfs_number,
+										case 
+											when p.feature_type = '1' then 'Falcon\\CMM Feature'
+											when p.feature_type = '2' then 'Falcon\\Configurator'
+											when p.feature_type = '3' then 'Falcon\\Secs Gem'
+											when p.feature_type = '4' then 'Falcon\\CMM Bug'
+											when p.feature_type = '5' then 'Falcon\\SysCalib'
+											else 'Falcon\\Feature' end as Area,
+											COALESCE(
+										REPLACE(REPLACE((SELECT name 
+														 FROM cmn_lookups_v 
+														 WHERE language_code = 'en' 
+														   AND is_active = 1 
+														   AND lookup_type = 'PROJECT_SOURCE' 
+														   AND lookup_code = p.project_source), '\', '\\'), '"', '\"'), 
+										''
+									) AS project_source_name
+									FROM inv_investments i 
+									JOIN odf_ca_project p ON i.id = p.id
+									JOIN odf_ca_inv ci ON ci.id=i.id
+									WHERE  i.odf_object_code = 'project' 
+									  AND i.id = ${gel_objectInstanceId}
+									    AND p.tfs_num is not null
+										and  ci.type_in in ('2','7')
+										
+							]]]]><![CDATA[>
+				</sql:query>
+
+		<core:if test="${ProjectDate.getRowCount() != 0 }">
+				<gel:log> im hrer ${ProjectDate.rows[0].tfs_num}
+								</gel:log>
+		<core:if test="${ProjectDate.rows[0].tfs_num != '' and ProjectDate.rows[0].tfs_num != null }">
+				<gel:log >  tfs_num : ${ProjectDate.rows[0].tfs_num} </gel:log>
+				<gel:log >  name : ${ProjectDate.rows[0].name} </gel:log>
+				<gel:log >  Customer : ${ProjectDate.rows[0].customer_camtek_name} </gel:log>
+				<gel:log >  territory_cam_name : ${ProjectDate.rows[0].territory_cam_name} </gel:log>
+				<gel:log >  id : ${ProjectDate.rows[0].id} </gel:log>
+				<gel:log >  Schedule_Finish_Date : ${ProjectDate.rows[0].Schedule_Finish_Date} </gel:log>
+				<gel:log >  Schedule_Start_Date : ${ProjectDate.rows[0].Schedule_Start_Date} </gel:log>
+				<gel:log >  commitment_date_string : ${ProjectDate.rows[0].commitment_date_string} </gel:log>
+				<gel:log >  Description : ${ProjectDate.rows[0].Description} </gel:log>
+				<gel:log>  sw_version_name : ${ProjectDate.rows[0].sw_version_name} </gel:log>
+				<gel:log>  odf_assoc_parent_name : ${ProjectDate.rows[0].odf_assoc_parent_name} </gel:log>
+				<gel:log>  manager_id_name : ${ProjectDate.rows[0].manager_id_name} </gel:log>
+				<gel:log>  PROJECT_PRIORITY_name : ${ProjectDate.rows[0].PROJECT_PRIORITY_name} </gel:log>
+				<gel:log>  cmtk_feature_status_name : ${ProjectDate.rows[0].cmtk_feature_status_name} </gel:log>
+				<gel:log>  orig_tfs_number : ${ProjectDate.rows[0].orig_tfs_number} </gel:log>
+				<gel:log>  project_source_name : ${ProjectDate.rows[0].project_source_name} </gel:log>
+				
+				
+							
+
+			<!-- Must field :Title,Customer,Territory --> 
+
+				<!--rest api :PATCH ClarityProject -->
+				<core:set var="restResource" value="https://dev.azure.com/AzCamtek/Falcon/_apis/wit/workitems/${ProjectDate.rows[0].tfs_num}?api-version=7.1-preview.3&amp;bypassRules=true"/>
+				<gel:log>${restResource}</gel:log>
+				<core:new var="restUrl" className="java.net.URL">
+					<core:arg type="java.lang.String" value="${restResource}"/>
+				</core:new>
+				<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+				<core:expr value="${restConnection.setRequestProperty('Authorization', 'Bearer ***REDACTED***')}"/>
+				<core:expr value="${restConnection.setRequestProperty('X-HTTP-Method-Override', 'PATCH')}"/>
+				<core:expr value="${restConnection.setRequestMethod('POST')}"/>
+				<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json-patch+json')}"/>
+				<core:expr value="${restConnection.setDoOutput(true)}"/>
+				<core:set var="restBody" encode="false">
+					
+					
+					
+					<![CDATA[ 
+						[
+									{
+										"op": "add",
+										"path": "/fields/System.Title",
+										"value": "${ProjectDate.rows[0].name}"
+									},
+									{
+										"op": "add",
+										"path": "/fields/Clarity.Customer",
+										"value":"${ProjectDate.rows[0].customer_camtek_name}"
+									},
+									{
+										"op": "add",
+										"path": "/fields/Clarity.Territory",
+										"value": "${ProjectDate.rows[0].territory_cam_name}"
+									}
+									,{
+										"op": "add",
+										"path": "/fields/Clarity.TargetDate",
+										"value": "${ProjectDate.rows[0].Schedule_Finish_Date}"
+									}
+									,{
+										"op": "add",
+										"path": "/fields/Clarity.StartDate",
+										"value": "${ProjectDate.rows[0].Schedule_Start_Date}"
+									}
+									,{
+										"op": "add",
+										"path": "/fields/Camtek.ReleaseDate",
+										"value": "${ProjectDate.rows[0].commitment_date_string}"
+									}
+                                                                        ,{
+										"op": "add",
+										"path": "/fields/Clarity.ReleaseDate",
+										"value": "${ProjectDate.rows[0].commitment_date_string}"
+									}
+									,{
+										"op": "add",
+										"path": "/fields/System.Description",
+										"value": "${ProjectDate.rows[0].Description}"
+										
+									}
+									,{
+										"op": "add",
+										"path": "/fields/Camtek.ClarityVersions",
+										"value": "${ProjectDate.rows[0].sw_version_name}"
+											
+									}
+									,{
+										"op": "add",
+										"path": "/fields/Camtek.ClarityMachineType",
+										"value": "${ProjectDate.rows[0].odf_assoc_parent_name}"
+											
+									}
+									,{
+										"op": "add",
+										"path": "/fields/Clarity.FeaturePriority",
+										"value": "${ProjectDate.rows[0].PROJECT_PRIORITY_name}"
+									}
+									
+									]]]]><![CDATA[>
+									<core:if test="${ProjectDate.rows[0].cmtk_feature_status_name != ''}">
+										<gel:log>  prstatus_name : ${ProjectDate.rows[0].cmtk_feature_status_name} </gel:log>
+										<gel:log>  valid_ready1 : ${ProjectDate.rows[0].valid_ready} </gel:log>
+										<core:if test="${ProjectDate.rows[0].cmtk_feature_status == '3' and ProjectDate.rows[0].valid_ready == 1}">
+											
+												<![CDATA[
+												,{
+													"op": "add",
+													"path": "/fields/System.State",
+													"value": "RESOLVED"
+												  }	
+												]]]]><![CDATA[>
+										</core:if>
+										<core:if test="${ProjectDate.rows[0].cmtk_feature_status != '3' or ProjectDate.rows[0].valid_ready != 1}">
+											
+												<![CDATA[
+												,{
+													"op": "add",
+													"path": "/fields/System.State",
+													"value": "${ProjectDate.rows[0].cmtk_feature_status_name}"
+												  }	
+												]]]]><![CDATA[>
+										</core:if>	
+									</core:if>
+								
+								<![CDATA[
+									,{
+									"op": "add",
+									"path": "/fields/Clarity.ProjectRequest",
+									"value": "${ProjectDate.rows[0].project_source_name}"
+									}
+								]]]]><![CDATA[>	
+						
+									<core:if test="${ProjectDate.rows[0].Area != null}">
+										<gel:log >  Area : ${ProjectDate.rows[0].Area} </gel:log>
+									<![CDATA[,{
+											"op": "add",
+											"path": "/fields/System.AreaPath",
+											"value": "${ProjectDate.rows[0].Area}"
+										  }
+									]]]]><![CDATA[>
+									</core:if>
+							
+					<![CDATA[ 	
+						] 
+					]]]]><![CDATA[>	
+
+				
+				</core:set>
+				<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+				<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+					<core:arg type="java.lang.String" value="utf-8"/>
+				</core:invoke>
+				<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+				<core:choose>
+					<core:when test="${restConnection.getResponseCode() == 200}">
+						<gel:log >success : 200 </gel:log>
+						<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+					</core:when>
+					<core:otherwise>
+						<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+						<gel:log >${restConnection.getResponseCode()}</gel:log>
+						<gel:log >${restConnection.getErrorStream()}</gel:log>
+						<gel:log >NOT success </gel:log>
+					</core:otherwise>
+				</core:choose>
+				<core:new var="isr" className="java.io.InputStreamReader">
+					<core:arg type="java.io.InputStream" value="${is}"/>
+				</core:new>
+				<core:new var="br" className="java.io.BufferedReader">
+					<core:arg type="java.io.Reader" value="${isr}"/>
+				</core:new>
+				<core:new var="response" className="java.lang.StringBuffer"/>
+				<core:set var="nextLine" value="${br.readLine()}"/>
+				<core:while test="${nextLine != null}">
+					<core:expr value="${response.append(nextLine)}"/>
+					<core:set var="nextLine" value="${br.readLine()}"/>
+				</core:while>
+				<core:expr value="${br.close()}"/>
+				<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+				<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+				<core:set var="prjGson" value="${jsonElement.getAsJsonObject()}"/>
+				<gel:log level="INFO">result json:${prjGson}</gel:log>
+				<core:set var="createdId" value="${prjGson.get('id').getAsInt()}"/>
+				<gel:log level="INFO">Created Work Item Features  ID: ${createdId}</gel:log>
+				<!-- end PATCH api -->
+				
+				<core:if test="${ProjectDate.rows[0].orig_tfs_number != '' and ProjectDate.rows[0].orig_tfs_number != null}">
+				
+						<core:set var="restResource" value="https://dev.azure.com/AzCamtek/Falcon/_apis/wit/workitems/${ProjectDate.rows[0].tfs_num}?api-version=7.1-preview.3&amp;bypassRules=true"/>
+						<gel:log>${restResource}</gel:log>
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', 'Bearer ***REDACTED***')}"/>
+						<core:expr value="${restConnection.setRequestProperty('X-HTTP-Method-Override', 'PATCH')}"/>
+						<core:expr value="${restConnection.setRequestMethod('POST')}"/>
+						<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json-patch+json')}"/>
+						<core:expr value="${restConnection.setDoOutput(true)}"/>
+						<core:set var="restBody" encode="false">
+						
+							<![CDATA[	 [{
+									"op": "add",
+									"path": "/relations/-",
+									"value": {
+									  "rel": "System.LinkTypes.Duplicate-Forward",
+									  "url": "https://dev.azure.com/AzCamtek/Falcon/apis/wit/workItems/${ProjectDate.rows[0].orig_tfs_number}"
+									}
+								  }]
+										]]]]><![CDATA[>
+
+				
+						</core:set>
+						<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+						<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+							<core:arg type="java.lang.String" value="utf-8"/>
+						</core:invoke>
+						<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+						<core:choose>
+							<core:when test="${restConnection.getResponseCode() == 200}">
+								<gel:log >success : 200 </gel:log>
+								<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+							</core:when>
+							<core:otherwise>
+								<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+								<gel:log >${restConnection.getResponseCode()}</gel:log>
+								<gel:log >${restConnection.getErrorStream()}</gel:log>
+								<gel:log >NOT success </gel:log>
+							</core:otherwise>
+						</core:choose>
+						<core:new var="isr" className="java.io.InputStreamReader">
+							<core:arg type="java.io.InputStream" value="${is}"/>
+						</core:new>
+						<core:new var="br" className="java.io.BufferedReader">
+							<core:arg type="java.io.Reader" value="${isr}"/>
+						</core:new>
+						<core:new var="response" className="java.lang.StringBuffer"/>
+						<core:set var="nextLine" value="${br.readLine()}"/>
+						<core:while test="${nextLine != null}">
+							<core:expr value="${response.append(nextLine)}"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+						</core:while>
+						<core:expr value="${br.close()}"/>
+						<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+						<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+						<core:set var="prjGson1" value="${jsonElement.getAsJsonObject()}"/>
+						<gel:log level="INFO">result json - Duplicate :${prjGson1}</gel:log>
+						<core:set var="createdIdDup" value="${prjGson.get('id').getAsInt()}"/>
+						<gel:log level="INFO">Patch Duplicate ID: ${createdIdDup}</gel:log>
+					<!-- end PATCH api -->
+				</core:if>	
+				
+						<core:if test="${createdId != null }">
+							<core:if test="${ProjectDate.rows[0].manager_id_name != '' and ProjectDate.rows[0].manager_id_name != null}">
+						
+							<!--rest api :PATCH ClarityProject  AssignedTo 
+							The update is performed separately due to cases where the selected user does not exist in TFS, and we still want to apply the change							-->
+							<core:set var="restResource" value="https://dev.azure.com/AzCamtek/Falcon/_apis/wit/workitems/${createdId}?api-version=7.1-preview.3&amp;bypassRules=true"/>
+							<gel:log>${restResource}</gel:log>
+							<core:new var="restUrl" className="java.net.URL">
+								<core:arg type="java.lang.String" value="${restResource}"/>
+							</core:new>
+							<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+							<core:expr value="${restConnection.setRequestProperty('Authorization', 'Bearer ***REDACTED***')}"/>
+							<core:expr value="${restConnection.setRequestProperty('X-HTTP-Method-Override', 'PATCH')}"/>
+							<core:expr value="${restConnection.setRequestMethod('POST')}"/>
+							<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json-patch+json')}"/>
+							<core:expr value="${restConnection.setDoOutput(true)}"/>
+							<core:set var="restBody" encode="false">
+							
+								
+										<![CDATA[ 
+										[
+												{
+													"op": "add",
+													"path": "/fields/System.AssignedTo",
+													"value":  "${ProjectDate.rows[0].manager_id_name}"
+												  }	
+										 ] 
+										]]]]><![CDATA[>
+							
+
+							
+							
+								</core:set>
+							<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+							<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+								<core:arg type="java.lang.String" value="utf-8"/>
+							</core:invoke>
+							<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+							<core:choose>
+								<core:when test="${restConnection.getResponseCode() == 200}">
+									<gel:log >success : 200 </gel:log>
+									<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+								</core:when>
+								<core:otherwise>
+									<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+									<gel:log >${restConnection.getResponseCode()}</gel:log>
+									<gel:log >${restConnection.getErrorStream()}</gel:log>
+									<gel:log >NOT success </gel:log>
+								</core:otherwise>
+							</core:choose>
+							<core:new var="isr" className="java.io.InputStreamReader">
+								<core:arg type="java.io.InputStream" value="${is}"/>
+							</core:new>
+							<core:new var="br" className="java.io.BufferedReader">
+								<core:arg type="java.io.Reader" value="${isr}"/>
+							</core:new>
+							<core:new var="response" className="java.lang.StringBuffer"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+							<core:while test="${nextLine != null}">
+								<core:expr value="${response.append(nextLine)}"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+							</core:while>
+							<core:expr value="${br.close()}"/>
+							<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+							<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+							<core:set var="prjGson" value="${jsonElement.getAsJsonObject()}"/>
+							<gel:log level="INFO">result json:${prjGson}</gel:log>
+							<core:set var="createdIdA" value="${prjGson.get('id').getAsInt()}"/>
+							<gel:log level="INFO">update Work Item Features  ID: ${createdIdA} put AssignedTo </gel:log>
+							<!-- end put api -->
+						</core:if>		
+						
+						
+						<gel:log>CURRENT_DATE_ : ${ProjectDate.rows[0].CURRENT_DATE_}</gel:log>
+						<!--rest api : PUT Features : insert id created of tfs in clarity in Features -->
+								<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+																			{
+										  "d": [
+											{
+											  "p_tfs_update": "${ProjectDate.rows[0].CURRENT_DATE_}",
+											  "_internalId": ${gel_objectInstanceId}
+											}
+										  ]
+										}
+		
+									]]]]><![CDATA[>
+
+								</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGsonPutFeatures}</gel:log>
+								<!-- end PUT api -->
+						</core:if>
+				
+				</core:if>	
+			</core:if>
+</gel:script>]]></gel>
+      </action>
+      <action id="5219661" name="Update tasks of feature" type="stepCustomAction">
+        <page_text>Action Name Action ID updateTask Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+
+
+		
+					<sql:query dataSource="${connect}" escapeText="false" var="TaskstDate">
+						<![CDATA[
+							select t.prid,concat(REPLACE(REPLACE(t.prname, '\', '\\'), '"', '\"') ,' - ' ,	REPLACE(REPLACE(i.name, '\', '\\'), '"', '\"') ) as nameToTFS,ot.tfs_tasknum,
+								COALESCE(
+									REPLACE(REPLACE((SELECT name 
+													 FROM cmn_lookups_v 
+													 WHERE language_code = 'en' 
+													   AND is_active = 1 
+													   AND lookup_type = 'CAMTEK_FEATURE_STATUS' 
+													   AND lookup_code = ot.parent_feat_stat), '\', '\\'), '"', '\"'), 
+									''
+								) AS cmtk_feature_status_name,
+								ot.parent_feat_stat,
+								ot.valid_ready1
+							from odf_ca_project p 
+							join prtask t on t.prprojectid = p.id
+							join odf_ca_task ot on t.prid = ot.id
+							join inv_investments i on i.id = p.id
+							JOIN odf_ca_inv ci ON ci.id=i.id							
+							where  p.id = ${gel_objectInstanceId}
+							and p.tfs_num is not null and ot.tfs_tasknum is not null and ot.tfs_tasknum != ''
+							and  ci.type_in in ('2','7')
+                                                        and ot.tfs_tasknum != p.tfs_num
+						
+
+						]]]]><![CDATA[>
+				</sql:query>
+				<core:if test="${TaskstDate.getRowCount() != 0  }">
+				
+				<gel:log>  cmtk_feature_status_name : ${TaskstDate.rows[0].cmtk_feature_status_name} </gel:log>
+				<gel:log>  nameToTFS : ${TaskstDate.rows[0].nameToTFS} </gel:log>
+				
+					<core:forEach var="rowQ" items="${TaskstDate.rows}" indexVar="index">
+						<!--rest api :PATCH ClarityProject  task_poc_name 
+								The update is performed separately due to cases where the selected user does not exist in TFS, and we still want to apply the change							-->
+								<core:set var="restResource" value="https://dev.azure.com/AzCamtek/Falcon/_apis/wit/workitems/${rowQ.tfs_tasknum}?api-version=7.1-preview.3&amp;bypassRules=true"/>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'Bearer ***REDACTED***')}"/>
+								<core:expr value="${restConnection.setRequestProperty('X-HTTP-Method-Override', 'PATCH')}"/>
+								<core:expr value="${restConnection.setRequestMethod('POST')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json-patch+json')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+								
+								
+								<![CDATA[
+										[{
+											"op": "add",
+											"path": "/fields/System.Title",
+											"value": "${rowQ.nameToTFS}"
+										}
+										]]]]><![CDATA[>
+										
+										<core:if test="${rowQ.cmtk_feature_status_name != ''}">
+									<gel:log>  cmtk_feature_status_name : ${rowQ.cmtk_feature_status_name} </gel:log>
+									<gel:log>  valid_ready1 : ${rowQ.valid_ready1} </gel:log>
+									<core:if test="${rowQ.parent_feat_stat == '3' and TaskstDate.rows[0].valid_ready1 == 1}">
+										
+											<![CDATA[
+									
+													,{
+												"op": "add",
+												"path": "/fields/System.State",
+												"value": "RESOLVED"
+											  }	
+											]]]]><![CDATA[>
+									</core:if>
+									<core:if test="${TaskstDate.rows[0].parent_feat_stat != '3' or TaskstDate.rows[0].valid_ready1 != 1}">
+										
+											<![CDATA[
+									
+													,{
+												"op": "add",
+												"path": "/fields/System.State",
+												"value": "${rowQ.cmtk_feature_status_name}"
+											  }	
+											]]]]><![CDATA[>
+									</core:if>	
+								</core:if>	
+										
+										<![CDATA[
+										 ]
+								]]]]><![CDATA[>
+								
+								
+								
+									</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGson" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGson}</gel:log>
+								<core:set var="createdIdTP" value="${prjGson.get('id').getAsInt()}"/>
+								<gel:log level="INFO">update Work Item task  ID: ${createdIdTP} put POCAssignedTo </gel:log>
+								<!-- end put api -->
+						</core:forEach>
+				</core:if>
+				
+
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: TFS update project type feature and change name &amp;status task v1 - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

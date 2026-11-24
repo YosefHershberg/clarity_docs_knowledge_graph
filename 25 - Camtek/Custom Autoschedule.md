@@ -20,12 +20,12 @@ Camtek does not run the stock [[Autoschedule]] directly. GEL processes **prepare
 ## Populations and schedules
 | Process (dev) | Population | Spec schedule | Dev job |
 |---|---|---|---|
-| *Autoschedule on All Projects* (Active) | `type_in = 1`, Active, not template, % < 100, **`auto_auto = Yes`** | every 3 h / 3× day | 20:00 |
-| *Autoschedule on All in Going* (Active) | On Going Feature (`type_in = 3`) | 04:00, 20:30 | 00:00 |
-| *Autoschedule on All in Going cmm* (Active) | On Going CMM (`type_in = 6`) | 05:00, 21:30 | 02:00 |
-| *Autoschedule on All Features* (On Hold) | features (`type_in = 2`) | nightly | not scheduled |
+| [[Autoschedule on All Projects]] (Active) | `type_in = 1`, Active, not template, % < 100, **`auto_auto = Yes`** | every 3 h / 3× day | 20:00 |
+| [[Autoschedule on All in Going]] (Active) | On Going Feature (`type_in = 3`) | 04:00, 20:30 | 00:00 |
+| [[Autoschedule on All in Going cmm]] (Active) | On Going CMM (`type_in = 6`) | 05:00, 21:30 | 02:00 |
+| [[Autoschedule on All Features]] (On Hold) | features (`type_in = 2`) | nightly | not scheduled |
 | *Autoschedule on Project / on Feature / on in Going* | single investment | manual action | Project version Active; others Draft |
-| *Unlock Projects after Autoschedule* (+ "2") | — | — | 21:30, 02:15 |
+| [[Unlock Projects after Autoschedule]] (+ "2") | — | — | 21:30, 02:15 |
 
 Runs one investment at a time. The *Audit* copies (Draft) are the pre-1 Apr 2026 versions kept as rollback.
 
@@ -45,10 +45,10 @@ For the On Going variants the process first **turns off `flegtfs`** ("fleg task 
 | run | investment start date | run Autoschedule Investment with that date; On Going only: set `flegtfs` back on |
 
 ## Related nightly steps
-- *Update milestone on in Going and CMM* (02:30) — hammocks at 100 % get their last milestone completed and the feature set to Completed → return home. See [[On Going Feature Project]].
-- *Update Assigned Resources by Camtek Investment Type* (every 2 min except 04:00–07:00 in spec) — fills `ass_res_feature` on tasks (= assignments) and on hammocks (union of children) so the master Gantt can be filtered by resource.
-- *Add Icon Task When Critical - JOB* (after project autoschedule) — flags critical-path tasks.
-- *Change complete to 100 in On Leave tasks - JOB* — closes absence tasks.
+- [[Update milestone on in Going and CMM]] (02:30) — hammocks at 100 % get their last milestone completed and the feature set to Completed → return home. See [[On Going Feature Project]].
+- [[Update Assigned Resources by Camtek Investment Type]] (every 2 min except 04:00–07:00 in spec) — fills `ass_res_feature` on tasks (= assignments) and on hammocks (union of children) so the master Gantt can be filtered by resource.
+- [[Add Icon Task When Critical - JOB]] (after project autoschedule) — flags critical-path tasks.
+- [[Change complete to 100 in On Leave tasks - JOB]] — closes absence tasks.
 - *AutoscheduleDate - job new* (18:30) — older date job still scheduled; its process is On Hold ("decided to do with a trigger").
 
 ## Caveats

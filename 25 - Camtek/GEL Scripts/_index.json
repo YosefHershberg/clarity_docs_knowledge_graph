@@ -1,0 +1,1424 @@
+[
+[
+"Add Icon Task When Critical - JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Add Icon Task When Critical - JOB.gel.xml"
+],
+[
+"Adjustments in the TFS system : Duplicate - JOB",
+"On Hold",
+"",
+null,
+null,
+1,
+"Adjustments in the TFS system _ Duplicate - JOB.gel.xml"
+],
+[
+"Arrange Task By Date - project",
+"Active",
+"Project",
+"ON_DEMAND",
+null,
+1,
+"Arrange Task By Date - project.gel.xml"
+],
+[
+"AutoscheduleDate - all feature job",
+"On Hold",
+"",
+null,
+null,
+1,
+"AutoscheduleDate - all feature job.gel.xml"
+],
+[
+"AutoscheduleDate - feature job",
+"On Hold",
+"",
+null,
+null,
+1,
+"AutoscheduleDate - feature job.gel.xml"
+],
+[
+"AutoscheduleDate - job",
+"On Hold",
+"",
+null,
+null,
+1,
+"AutoscheduleDate - job.gel.xml"
+],
+[
+"Autoschedule on All Features",
+"On Hold",
+"",
+null,
+null,
+1,
+"Autoschedule on All Features.gel.xml"
+],
+[
+"Autoschedule on All in Going",
+"Active",
+"",
+null,
+null,
+3,
+"Autoschedule on All in Going.gel.xml"
+],
+[
+"Autoschedule on All in Going cmm",
+"Active",
+"",
+null,
+null,
+3,
+"Autoschedule on All in Going cmm.gel.xml"
+],
+[
+"Autoschedule on All Projects",
+"Active",
+"",
+null,
+null,
+2,
+"Autoschedule on All Projects.gel.xml"
+],
+[
+"Autoschedule on All Projects - new",
+"Active",
+"",
+null,
+null,
+2,
+"Autoschedule on All Projects - new.gel.xml"
+],
+[
+"Autoschedule on Project",
+"Active",
+"Project",
+"ON_DEMAND",
+null,
+3,
+"Autoschedule on Project.gel.xml"
+],
+[
+"Availability percentage calculation by project manager JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Availability percentage calculation by project manager JOB.gel.xml"
+],
+[
+"Availability percentage calculation by project manager p Balance",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"Availability percentage calculation by project manager p Balance.gel.xml"
+],
+[
+"Availability percentage calculation by project manager PC",
+"Active",
+"Project Manager Calculation",
+"AUTO_START",
+"update",
+1,
+"Availability percentage calculation by project manager PC.gel.xml"
+],
+[
+"BC Autoschedule on All Projects",
+"Active",
+"",
+null,
+null,
+1,
+"BC Autoschedule on All Projects.gel.xml"
+],
+[
+"case1 change current phase",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+0,
+"case1 change current phase.gel.xml"
+],
+[
+"case2 and 3 completed 100",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+0,
+"case2 and 3 completed 100.gel.xml"
+],
+[
+"case3 create project type 14",
+"Active",
+"Project",
+"AUTO_START",
+"create",
+0,
+"case3 create project type 14.gel.xml"
+],
+[
+"case4 current phase G0",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"case4 current phase G0.gel.xml"
+],
+[
+"case4 part2 Ready for Delivery is yes",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"case4 part2 Ready for Delivery is yes.gel.xml"
+],
+[
+"Change complete to 100 in On Leave tasks - JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Change complete to 100 in On Leave tasks - JOB.gel.xml"
+],
+[
+"Change feature status in project by prcompleate on going - JOB",
+"Active",
+"",
+null,
+null,
+2,
+"Change feature status in project by prcompleate on going - JOB.gel.xml"
+],
+[
+"change name by on leave in task",
+"Active",
+"Task",
+"AUTO_START",
+"createupdate",
+1,
+"change name by on leave in task.gel.xml"
+],
+[
+"Change name On Leave",
+"Active",
+"On Leave",
+"AUTO_START",
+"create",
+1,
+"Change name On Leave.gel.xml"
+],
+[
+"change resource name",
+"Active",
+"",
+null,
+null,
+1,
+"change resource name.gel.xml"
+],
+[
+"Change status from TFS to clatiry - JOB",
+"On Hold",
+"",
+null,
+null,
+1,
+"Change status from TFS to clatiry - JOB.gel.xml"
+],
+[
+"Change status from TFS to clatiry task of project On Going- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Change status from TFS to clatiry task of project On Going- JOB.gel.xml"
+],
+[
+"Commitment date -JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Commitment date -JOB.gel.xml"
+],
+[
+"Copying tasks from On Going to Feature Not transfer correctly - TIFULI",
+"Active",
+"",
+null,
+null,
+1,
+"Copying tasks from On Going to Feature Not transfer correctly - TIFULI.gel.xml"
+],
+[
+"copy name in customer object",
+"Active",
+"Customers",
+"AUTO_START",
+"createupdate",
+1,
+"copy name in customer object.gel.xml"
+],
+[
+"Copy staff to project staff on project",
+"Active",
+"",
+null,
+null,
+1,
+"Copy staff to project staff on project.gel.xml"
+],
+[
+"creat baseline and duration - tifuli",
+"Active",
+"",
+null,
+null,
+1,
+"creat baseline and duration - tifuli.gel.xml"
+],
+[
+"create action item on project 1.3",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+2,
+"create action item on project 1.3.gel.xml"
+],
+[
+"Create task from feature template to project feature test",
+"Active",
+"Project",
+"ON_DEMAND",
+null,
+1,
+"Create task from feature template to project feature test.gel.xml"
+],
+[
+"Create task from feature template to project feature V1",
+"Active",
+"Project",
+"AUTO_START",
+"create",
+3,
+"Create task from feature template to project feature V1.gel.xml"
+],
+[
+"Create task in feature -Job",
+"Active",
+"",
+null,
+null,
+1,
+"Create task in feature -Job.gel.xml"
+],
+[
+"create task - tfs project type feature",
+"Active",
+"Task",
+"AUTO_START",
+"create",
+1,
+"create task - tfs project type feature.gel.xml"
+],
+[
+"create task - tfs project type On going",
+"Active",
+"Task",
+"AUTO_START",
+"create",
+2,
+"create task - tfs project type On going.gel.xml"
+],
+[
+"Creating dependencies from custom project",
+"Active",
+"Project",
+"ON_DEMAND",
+null,
+2,
+"Creating dependencies from custom project.gel.xml"
+],
+[
+"Cross Dependency Count Field",
+"Active",
+"",
+null,
+null,
+1,
+"Cross Dependency Count Field.gel.xml"
+],
+[
+"Current phase change markup",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Current phase change markup.gel.xml"
+],
+[
+"Current Phase complete",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Current Phase complete.gel.xml"
+],
+[
+"Current Phase Termination Markup change",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Current Phase Termination Markup change.gel.xml"
+],
+[
+"Current Phase was complete",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Current Phase was complete.gel.xml"
+],
+[
+"DeleteDependencies - project",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"DeleteDependencies - project.gel.xml"
+],
+[
+"Delete resources permissions",
+"Active",
+"",
+null,
+null,
+1,
+"Delete resources permissions.gel.xml"
+],
+[
+"Delete TFS num from project & task - DEV ONLY !",
+"Active",
+"",
+null,
+null,
+1,
+"Delete TFS num from project & task - DEV ONLY !.gel.xml"
+],
+[
+"Delete work items from TFS",
+"Active",
+"",
+null,
+null,
+1,
+"Delete work items from TFS.gel.xml"
+],
+[
+"Delivery Deviation and Delivery Compliance - job",
+"Active",
+"",
+null,
+null,
+1,
+"Delivery Deviation and Delivery Compliance - job.gel.xml"
+],
+[
+"duration and finish on task by baseline - task",
+"Active",
+"Task",
+"ON_DEMAND",
+null,
+1,
+"duration and finish on task by baseline - task.gel.xml"
+],
+[
+"Feature Backlog",
+"Active",
+"Feature Backlog",
+"ON_DEMAND",
+null,
+1,
+"Feature Backlog.gel.xml"
+],
+[
+"Feature Backlog new",
+"Active",
+"Feature Backlog",
+"ON_DEMAND",
+null,
+1,
+"Feature Backlog new.gel.xml"
+],
+[
+"Feature Size of project - JOB",
+"On Hold",
+"",
+null,
+null,
+1,
+"Feature Size of project - JOB.gel.xml"
+],
+[
+"Feature Size of project New- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Feature Size of project New- JOB.gel.xml"
+],
+[
+"Hold in Task",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+2,
+"Hold in Task.gel.xml"
+],
+[
+"Hold in task - feature",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Hold in task - feature.gel.xml"
+],
+[
+"import task from feature to project",
+"Active",
+"",
+null,
+null,
+1,
+"import task from feature to project.gel.xml"
+],
+[
+"Is Above Threshold risk",
+"Active",
+"",
+null,
+null,
+1,
+"Is Above Threshold risk.gel.xml"
+],
+[
+"Machine type update from project object",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+2,
+"Machine type update from project object.gel.xml"
+],
+[
+"Machine type update from task object - TFS",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Machine type update from task object - TFS.gel.xml"
+],
+[
+"Mail to manager project change commitment date",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"Mail to manager project change commitment date.gel.xml"
+],
+[
+"Mail to manager project Delivery Finish date",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"Mail to manager project Delivery Finish date.gel.xml"
+],
+[
+"Mange Calender resource",
+"Active",
+"On Leave",
+"AUTO_START",
+"update",
+4,
+"Mange Calender resource.gel.xml"
+],
+[
+"Mange Calender resource- create",
+"Active",
+"On Leave",
+"AUTO_START",
+"create",
+3,
+"Mange Calender resource- create.gel.xml"
+],
+[
+"Move feature and task when change Feature Type",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"Move feature and task when change Feature Type.gel.xml"
+],
+[
+"Move Gant to On Going",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+2,
+"Move Gant to On Going.gel.xml"
+],
+[
+"Move Gant to On Going Status 2 CMM- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 2 CMM- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 2 Delete CMM- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 2 Delete CMM- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 2 Delete- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 2 Delete- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 2- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 2- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 3 CMM- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 3 CMM- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 3 Delete CMM- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 3 Delete CMM- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 3 Delete- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 3 Delete- JOB.gel.xml"
+],
+[
+"Move Gant to On Going Status 3- JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move Gant to On Going Status 3- JOB.gel.xml"
+],
+[
+"Move project feature to Non Active and create tasks - JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Move project feature to Non Active and create tasks - JOB.gel.xml"
+],
+[
+"Next code in task",
+"Active",
+"",
+null,
+null,
+1,
+"Next code in task.gel.xml"
+],
+[
+"Open New Project case 1.1",
+"Active",
+"Project",
+"AUTO_START",
+"create",
+0,
+"Open New Project case 1.1.gel.xml"
+],
+[
+"Open New Project case 1.2",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+0,
+"Open New Project case 1.2.gel.xml"
+],
+[
+"Open New Project case 1.4",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+0,
+"Open New Project case 1.4.gel.xml"
+],
+[
+"Open New Project case 2.3",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+0,
+"Open New Project case 2.3.gel.xml"
+],
+[
+"Open New Project case 3.3",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+0,
+"Open New Project case 3.3.gel.xml"
+],
+[
+"PM Balance object resource",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"PM Balance object resource.gel.xml"
+],
+[
+"PM Balance object resource all data",
+"Active",
+"",
+null,
+null,
+1,
+"PM Balance object resource all data.gel.xml"
+],
+[
+"Population of the Validation - AI",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+0,
+"Population of the Validation - AI.gel.xml"
+],
+[
+"Population of the Validation field in the Features object",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Population of the Validation field in the Features object.gel.xml"
+],
+[
+"Population of the Validation field in the Features object - job",
+"Active",
+"",
+null,
+null,
+1,
+"Population of the Validation field in the Features object - job.gel.xml"
+],
+[
+"Population of the Validation field in the Features object On Going",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+2,
+"Population of the Validation field in the Features object On Going.gel.xml"
+],
+[
+"Population of the Validation field in the Features object On Going - change No",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+2,
+"Population of the Validation field in the Features object On Going - change No.gel.xml"
+],
+[
+"Population of the Validation - JOB",
+"Active",
+"",
+null,
+null,
+3,
+"Population of the Validation - JOB.gel.xml"
+],
+[
+"priority attribute in risk object - triger risk",
+"Active",
+"Risk",
+"AUTO_START",
+"create",
+1,
+"priority attribute in risk object - triger risk.gel.xml"
+],
+[
+"priority attribute in task object - tifuli",
+"Active",
+"",
+null,
+null,
+1,
+"priority attribute in task object - tifuli.gel.xml"
+],
+[
+"process complete task report - mail for us",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"process complete task report - mail for us.gel.xml"
+],
+[
+"process daily report",
+"Active",
+"",
+null,
+null,
+1,
+"process daily report.gel.xml"
+],
+[
+"Product owner in project by product",
+"Active",
+"Products",
+"AUTO_START",
+"update",
+1,
+"Product owner in project by product.gel.xml"
+],
+[
+"Product owner in project by product -project",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+1,
+"Product owner in project by product -project.gel.xml"
+],
+[
+"Prototype order",
+"Active",
+"Prototype Order",
+"AUTO_START",
+"create",
+1,
+"Prototype order.gel.xml"
+],
+[
+"Prototype order - job",
+"Active",
+"",
+null,
+null,
+1,
+"Prototype order - job.gel.xml"
+],
+[
+"put icon critical task - tifuli",
+"Active",
+"",
+null,
+null,
+1,
+"put icon critical task - tifuli.gel.xml"
+],
+[
+"Ready For QA - JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Ready For QA - JOB.gel.xml"
+],
+[
+"Release date Feature when edit task",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Release date Feature when edit task.gel.xml"
+],
+[
+"remove all bomb from task",
+"Active",
+"",
+null,
+null,
+1,
+"remove all bomb from task.gel.xml"
+],
+[
+"reset_psw",
+"Active",
+"",
+null,
+null,
+1,
+"reset_psw.gel.xml"
+],
+[
+"Retry Process error",
+"Active",
+"",
+null,
+null,
+1,
+"Retry Process error.gel.xml"
+],
+[
+"run query from gel",
+"Active",
+"",
+null,
+null,
+1,
+"run query from gel.gel.xml"
+],
+[
+"samples attribute",
+"Active",
+"Samples",
+"AUTO_START",
+"create",
+1,
+"samples attribute.gel.xml"
+],
+[
+"save baseline auto",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"save baseline auto.gel.xml"
+],
+[
+"sent email to manager project",
+"Active",
+"",
+null,
+null,
+1,
+"sent email to manager project.gel.xml"
+],
+[
+"Sum Etc Feature",
+"Active",
+"",
+null,
+null,
+1,
+"Sum Etc Feature.gel.xml"
+],
+[
+"Task Complete Process - job",
+"On Hold",
+"",
+null,
+null,
+1,
+"Task Complete Process - job.gel.xml"
+],
+[
+"test",
+"Active",
+"",
+null,
+null,
+1,
+"test.gel.xml"
+],
+[
+"test - buggy tasks",
+"Active",
+"",
+null,
+null,
+1,
+"test - buggy tasks.gel.xml"
+],
+[
+"testh",
+"Active",
+"",
+null,
+null,
+1,
+"testh.gel.xml"
+],
+[
+"TFS - delete task from project type feature",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"TFS - delete task from project type feature.gel.xml"
+],
+[
+"TFS - delete task from project type On Going",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"TFS - delete task from project type On Going.gel.xml"
+],
+[
+"TFS update project type feature and change name &status task v1",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+2,
+"TFS update project type feature and change name &status task v1.gel.xml"
+],
+[
+"Turn on/off Ready For Customer by complete attribute",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Turn on_off Ready For Customer by complete attribute.gel.xml"
+],
+[
+"Unlock Projects after Autoschedule",
+"Active",
+"",
+null,
+null,
+1,
+"Unlock Projects after Autoschedule.gel.xml"
+],
+[
+"update_",
+"Active",
+"",
+null,
+null,
+1,
+"update_.gel.xml"
+],
+[
+"update actual by pct complete - ALL",
+"Active",
+"",
+null,
+null,
+1,
+"update actual by pct complete - ALL.gel.xml"
+],
+[
+"update actual by pct complete V2",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"update actual by pct complete V2.gel.xml"
+],
+[
+"Update Assigned Resources by Camtek Investment Type",
+"Active",
+"",
+null,
+null,
+2,
+"Update Assigned Resources by Camtek Investment Type.gel.xml"
+],
+[
+"Update Assigned Resources by Camtek Investment Type - job",
+"Active",
+"",
+null,
+null,
+1,
+"Update Assigned Resources by Camtek Investment Type - job.gel.xml"
+],
+[
+"Update Assigned Resources by Camtek Investment Type Retro",
+"Active",
+"",
+null,
+null,
+1,
+"Update Assigned Resources by Camtek Investment Type Retro.gel.xml"
+],
+[
+"Update Assigned Resources by Camtek Investment Type Retro -V2",
+"Active",
+"",
+null,
+null,
+2,
+"Update Assigned Resources by Camtek Investment Type Retro -V2.gel.xml"
+],
+[
+"Update assigned_resources from task to TFS - JOB",
+"On Hold",
+"",
+null,
+null,
+1,
+"Update assigned_resources from task to TFS - JOB.gel.xml"
+],
+[
+"Update Blueprint by Project Type",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+0,
+"Update Blueprint by Project Type.gel.xml"
+],
+[
+"Update customer fiels in On going",
+"Active",
+"",
+null,
+null,
+1,
+"Update customer fiels in On going.gel.xml"
+],
+[
+"Update Customer Territory in Project",
+"Active",
+"Project",
+"AUTO_START",
+"createupdate",
+1,
+"Update Customer Territory in Project.gel.xml"
+],
+[
+"update delivery finish date - Job",
+"Active",
+"",
+null,
+null,
+2,
+"update delivery finish date - Job.gel.xml"
+],
+[
+"Update delivery finish date- tifuli",
+"Active",
+"",
+null,
+null,
+1,
+"Update delivery finish date- tifuli.gel.xml"
+],
+[
+"update etc from clarity to tfs",
+"On Hold",
+"",
+null,
+null,
+1,
+"update etc from clarity to tfs.gel.xml"
+],
+[
+"Update feature properties for task in On Going",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"Update feature properties for task in On Going.gel.xml"
+],
+[
+"Update field from feature to on going",
+"Active",
+"",
+null,
+null,
+1,
+"Update field from feature to on going.gel.xml"
+],
+[
+"Update field from feature to on going - tifuli",
+"Active",
+"",
+null,
+null,
+1,
+"Update field from feature to on going - tifuli.gel.xml"
+],
+[
+"Update milestone on in Going and CMM",
+"Active",
+"",
+null,
+null,
+1,
+"Update milestone on in Going and CMM.gel.xml"
+],
+[
+"Update name millstone when change feature status",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"Update name millstone when change feature status.gel.xml"
+],
+[
+"Update original delivery finish date",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Update original delivery finish date.gel.xml"
+],
+[
+"Update original delivery finish date - job",
+"Active",
+"",
+null,
+null,
+1,
+"Update original delivery finish date - job.gel.xml"
+],
+[
+"Update original etc by ETC",
+"Active",
+"",
+null,
+null,
+1,
+"Update original etc by ETC.gel.xml"
+],
+[
+"Update parent in task from project owner",
+"Active",
+"",
+null,
+null,
+1,
+"Update parent in task from project owner.gel.xml"
+],
+[
+"Update predecssor_",
+"Active",
+"",
+null,
+null,
+1,
+"Update predecssor_.gel.xml"
+],
+[
+"Update project feature from task summery project On Going -JOB",
+"Active",
+"",
+null,
+null,
+1,
+"Update project feature from task summery project On Going -JOB.gel.xml"
+],
+[
+"Update project source fiels in On going",
+"Active",
+"",
+null,
+null,
+1,
+"Update project source fiels in On going.gel.xml"
+],
+[
+"update qa in summery task in on going - Once",
+"Active",
+"",
+null,
+null,
+1,
+"update qa in summery task in on going - Once.gel.xml"
+],
+[
+"update qa in tasks in on going",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+1,
+"update qa in tasks in on going.gel.xml"
+],
+[
+"Update Ready For QA - Once",
+"Active",
+"",
+null,
+null,
+1,
+"Update Ready For QA - Once.gel.xml"
+],
+[
+"Update task - tfs project type feature new - job",
+"Active",
+"",
+null,
+null,
+1,
+"Update task - tfs project type feature new - job.gel.xml"
+],
+[
+"Update task - tfs project type feature new triger v3",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Update task - tfs project type feature new triger v3.gel.xml"
+],
+[
+"Update task - tfs project type On going new - job",
+"Active",
+"",
+null,
+null,
+1,
+"Update task - tfs project type On going new - job.gel.xml"
+],
+[
+"Update task - tfs project type On going new trigert v3",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"Update task - tfs project type On going new trigert v3.gel.xml"
+],
+[
+"update Task when Completed change",
+"Active",
+"Task",
+"AUTO_START",
+"update",
+1,
+"update Task when Completed change.gel.xml"
+],
+[
+"zz logs",
+"Active",
+"",
+null,
+null,
+1,
+"zz logs.gel.xml"
+],
+[
+"אכלוס שדה Success at first time ברמת פרויקט",
+"Active",
+"Task",
+"AUTO_START",
+"createupdate",
+2,
+"אכלוס שדה Success at first time ברמת פרויקט.gel.xml"
+],
+[
+"הוספת אבני דרך לפיצ'רים קיימים",
+"Active",
+"",
+null,
+null,
+1,
+"הוספת אבני דרך לפיצ'רים קיימים.gel.xml"
+],
+[
+"שחרור נעילת כל הפרויקטים - JOB",
+"Active",
+"",
+null,
+null,
+1,
+"שחרור נעילת כל הפרויקטים - JOB.gel.xml"
+],
+[
+"שחרור נעילת פרויקט",
+"Active",
+"Project",
+"ON_DEMAND",
+null,
+1,
+"שחרור נעילת פרויקט.gel.xml"
+],
+[
+"שליחת התראה למשתמשים בסיום פרויקט",
+"Active",
+"Project",
+"AUTO_START",
+"update",
+0,
+"שליחת התראה למשתמשים בסיום פרויקט.gel.xml"
+]
+]

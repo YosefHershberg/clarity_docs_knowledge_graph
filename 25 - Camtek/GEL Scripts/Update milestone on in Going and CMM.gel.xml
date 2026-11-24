@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Update milestone on in Going and CMM" code="upd_mile_on_in_going" version_id="5111136" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Update milestone on in Going and CMM - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5174608" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+					<!-- get formated date  -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TodayDate">
+							<![CDATA[
+								SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') as today_iso
+							]]]]><![CDATA[>
+						</sql:query>																					   
+																																																																																																	  
+				
+																																														  
+		  
+				  
+				
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+				
+                                <core:while test="${counter &lt; 15}">
+					<sql:query dataSource="${connect}" escapeText="false" var="test">
+						<![CDATA[
+							SELECT DISTINCT inv.id
+							FROM inv_investments inv
+							join odf_Ca_inv ocp on ocp.id = inv.id  --!!!!!!!  in prod change to odf_ca_project  !!!!!!
+							WHERE inv.is_active = 1 
+							AND inv.odf_template = 0
+							--AND inv.inv_percent_complete < 1
+							AND inv.odf_object_code IN ('project')
+							and ocp.type_in in ('3','6') --in going/cmm
+							and inv.id not in (select PRRECORDID from PRLOCK )
+						]]]]><![CDATA[>
+					</sql:query>
+					<core:if test="${test.getRowCount() == 0}">
+						<core:set value="${counter+1}" var="counter"/>
+						<core:invokeStatic className="java.lang.Thread" method="sleep"> 
+							<core:arg type="long" value="3000"/>
+						</core:invokeStatic> 
+					</core:if>
+					<core:if test="${test.getRowCount() != 0}">
+						<core:set value="100" var="counter"/>
+					</core:if>
+				</core:while>
+				<!-- get investments active non-templates and  % complete < 100 -->
+				<sql:query dataSource="${connect}" escapeText="false" var="ActiveInvestments">
+					<![CDATA[
+						SELECT DISTINCT inv.id, inv.code, inv.odf_object_code, 
+							--case when inv.odf_object_code = 'cmn_team_inv' then 'custCmnTeamInvs'
+							--	when inv.odf_object_code = 'features' then 'custFeaturess'
+							--	when  inv.odf_object_code = 'project' then 'projects'
+							--	end link_obj_p_old,
+								'projects' link_obj_p,
+							inv.SCHEDULE_START
+						FROM inv_investments inv
+						join odf_Ca_inv ocp on ocp.id = inv.id  --!!!!!!!  in prod change to odf_ca_project  !!!!!!
+						WHERE inv.is_active = 1 
+						AND inv.odf_template = 0
+						AND inv.inv_percent_complete < 1
+						AND inv.odf_object_code IN ('project')
+						and ocp.type_in  in ('3','6') --in going/cmm
+						and inv.id not in (select PRRECORDID from PRLOCK )
+					]]]]><![CDATA[>
+				</sql:query>
+				<core:if test="${ActiveInvestments.getRowCount() == 0}">
+					<gel:log>no need update</gel:log>
+				</core:if>
+				<core:if test="${ActiveInvestments.getRowCount() != 0}">
+				<!-- for each investment -->
+					<core:forEach trim="true" items="${ActiveInvestments.rows}" var="investment">
+					
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Processing investment: ${investment.code} (ID: ${investment.id})</gel:log>
+						</core:if>
+						
+						<!-- STEP 1: Tasks %complete = 100 and level wbs = 1 and istask = 0-->
+						<sql:query dataSource="${connect}" escapeText="false" var="TasksToUpd">
+							<![CDATA[
+								SELECT t.PRID, t.prname,oct.feat_int
+								FROM prtask t
+								join odf_ca_task oct on t.prid = oct.id
+								WHERE t.prprojectid = ${investment.id}--5169175
+								AND t.PRPCTCOMPLETE = 1
+								and t.prwbslevel = 1
+								and t.pristask = 0
+								AND NOT EXISTS (
+									SELECT 1 FROM PRDEPENDENCY d 
+									WHERE d.PRSUCCTASKID = t.PRID)
+							]]]]><![CDATA[>
+						</sql:query>
+						
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Found ${TasksToUpd.rowCount} tasks  for investment ${investment.code}</gel:log>
+						</core:if>
+						
+						<!-- get all milestone under each tasks that less than 100% and update them to 100%-->
+						<core:forEach trim="true" items="${TasksToUpd.rows}" var="task">
+							<!-- STEP 1: Tasks %complete != 100 and level wbs = 1 and istask = 0-->
+							<sql:query dataSource="${connect}" escapeText="false" var="MilestoneToUpd">
+								<![CDATA[
+									SELECT t.PRID, t.prname
+									FROM prtask t
+									join ODF_TASK_V2 otv
+									on t.PRID = otv.odf_pk
+									WHERE t.prprojectid = ${investment.id}
+									and parenttask = ${task.PRID}--5223932
+									AND t.PRPCTCOMPLETE != 1
+									and t.PRISMILESTONE = 1 
+								]]]]><![CDATA[>
+							</sql:query>
+							<core:if test="${MilestoneToUpd.getRowCount() == 0}">
+								<gel:log>no milestone to update</gel:log>
+							</core:if>
+							<core:if test="${MilestoneToUpd.getRowCount() != 0}">
+								<core:forEach trim="true" items="${MilestoneToUpd.rows}" var="mil">
+							
+									<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks/${mil.prid}" var="restResource"/>
+						
+									
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-rule-engine','ui')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									
+									<core:set var="restBody" encode="false">
+										<![CDATA[
+											{
+												"percentComplete": 1,
+												"finishDate": "${TodayDate.rows[0].today_iso}T00:00:00"
+																																																																		  
+											}
+										]]]]><![CDATA[>
+										
+									</core:set>
+									
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									
+									<core:choose>
+										<core:when test="${restConnection.getResponseCode() == 200}">
+											<core:if test="${debug_flag != 0}">
+												<gel:log>Successfull</gel:log>
+											</core:if>
+										</core:when>
+										<core:otherwise>
+											<gel:log level="ERROR">Error : ${restConnection.getResponseCode()}</gel:log>
+										</core:otherwise>
+									</core:choose>
+									<core:if test="${restOs != null}">
+										<core:expr value="${restOs.close()}"/>
+									</core:if>
+								</core:forEach>
+							</core:if>
+							<!-- find Feature that link to this parent task and update there Feature Status = Completed  -->
+							<!-- 1. find link feature  -->
+							<!-- 2. update Fature Status -->
+							<sql:query dataSource="${connect}" escapeText="false" var="LinkedFeature">
+								<![CDATA[
+									SELECT t.PRID, t.prname,inv.id
+									FROM prtask t
+									join odf_Ca_task oct on oct.id = t.prid 
+									join inv_investments inv on inv.id = oct.feat_int
+									WHERE t.prprojectid = ${investment.id}-- 5169176
+									and prid = ${task.PRID}--5225633
+								]]]]><![CDATA[>
+							</sql:query>
+							<core:if test="${LinkedFeature.getRowCount() == 0}">
+								<gel:log>no linked feature to update</gel:log>
+							</core:if>
+							<core:if test="${LinkedFeature.getRowCount() != 0}">
+								<core:set value="${XOGURL}/ppm/rest/v1/projects" var="restResource"/>
+									
+								<core:if test="${debug_flag != 0}">
+									<gel:log>LinkedFeature: ${LinkedFeature.rows[0].id}</gel:log>
+									<gel:log>task.id: ${task.PRID}</gel:log>
+									<gel:log> investment.id:  ${investment.id}</gel:log>
+								</core:if>
+									
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-rule-engine','ui')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										{
+											"d": [
+												{
+													"p_cmtk_feature_status": "4",
+													"_internalId": ${LinkedFeature.rows[0].id}
+												}
+											]
+										}
+									]]]]><![CDATA[>
+									
+								</core:set>
+								
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<core:if test="${debug_flag != 0}">
+											<gel:log>Successfull</gel:log>
+										</core:if>
+									</core:when>
+									<core:otherwise>
+										<gel:log level="ERROR">Error : ${restConnection.getResponseCode()}</gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:if test="${restOs != null}">
+									<core:expr value="${restOs.close()}"/>
+								</core:if>
+							</core:if>	
+							
+						</core:forEach>
+					</core:forEach>
+				</core:if>
+			</core:catch>
+			<core:if test="${logicserror != null}">
+				<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+			</core:if>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Update milestone on in Going and CMM - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="import task from feature to project" code="imp_tsk_feature_to_prj" version_id="5113130" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: import task from feature to project - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5176591" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+           xmlns:wss="http://www.boomi.com/connector/wss" 
+           xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+           xmlns:xog="http://www.niku.com/xog" 
+           xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" 
+           xmlns:util="jelly:util" 
+           xmlns:sql="jelly:sql" 
+           xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+           xmlns:jelly="jelly:core" 
+           xmlns:nikuq="http://www.niku.com/xog/Query" 
+           xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" 
+           xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" 
+           xmlns:core="jelly:core">
+
+    <!-- Configuration du debug -->
+    <gel:parameter var="debug_flag" default="1"/>
+    
+    <!-- Connexion à la base de données -->
+    <core:catch var="errorVar">
+        <gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+    
+    <core:choose>
+        <core:when test="${errorVar != null}">
+            <gel:log level="ERROR">Database connection failed!</gel:log>
+        </core:when>
+        <core:otherwise>
+            <core:catch var="logicserror">
+                
+                <!-- Configuration XOG -->
+                <gel:parse file="../config/properties.xml" var="properties"/>
+                <util:tokenize delim="/" var="entryUrl">
+                    <gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+                </util:tokenize>
+                <core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+                
+                <core:if test="${debug_flag != 0}">
+                    <gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+                </core:if>
+                
+                <!-- Authentification XOG -->
+                <core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+                <core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+                <core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+                <core:set value="${secId.getUserName()}" var="xog_login"/>
+                <core:set value="${secId.getPWD()}" var="xog_password"/>
+                <core:set value="${secId.getSessionId()}" var="sessionID"/>
+                
+                <core:if test="${debug_flag != 0}">
+                    <gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+                </core:if>
+
+                <!-- Étape 1: Récupérer tous les projets qui ont une feature liée (ori_proc) -->
+                <sql:query dataSource="${connect}" escapeText="false" var="projectsWithFeatures">
+                    <![CDATA[
+                    SELECT distinct
+                        p.id as project_id,
+                        i_feat.id as feature_id,
+                        i_proj.name as project_name,
+                        i_feat.name as feature_name
+                    FROM odf_ca_project p
+                    JOIN inv_investments i_proj ON i_proj.id = p.id 
+                        AND i_proj.odf_object_code = 'project'
+                    JOIN inv_investments i_feat ON i_feat.code = p.ori_proc 
+                        AND i_feat.odf_object_code = 'features'
+ left join prtask t on t.prprojectid = i_proj.id
+                    WHERE p.ori_proc IS NOT NULL
+and t.prid is null
+		and i_proj.code not in ('CL00001221')
+and p.cmtk_feature_status = '4'
+                    ]]]]><![CDATA[>
+                </sql:query>
+
+                <gel:log level="INFO">Found ${projectsWithFeatures.getRowCount()} projects with linked features</gel:log>
+
+                <!-- Étape 2: Pour chaque projet, copier les tâches de sa feature -->
+                <core:forEach var="projectRow" items="${projectsWithFeatures.rows}">
+                    
+                    <gel:log level="INFO">Processing project ${projectRow.project_name} (ID: ${projectRow.project_id}) linked to feature ${projectRow.feature_name} (ID: ${projectRow.feature_id})</gel:log>
+
+                    <!-- Récupérer les tâches de la feature source -->
+                    <sql:query dataSource="${connect}" escapeText="false" var="featureTasks">
+                        <![CDATA[
+                        SELECT 
+                            t.prid,
+                            t.prname,
+                            t.prpctcomplete,
+                            t.prstart,
+                            t.prfinish,
+                            t.prwbssequence
+                        FROM prtask t
+                        WHERE t.prprojectid = ${projectRow.feature_id}
+                        ORDER BY t.prwbssequence
+                        ]]]]><![CDATA[>
+                    </sql:query>
+
+                    <gel:log level="INFO">Found ${featureTasks.getRowCount()} tasks in feature ${projectRow.feature_id}</gel:log>
+
+                    <core:if test="${featureTasks.getRowCount() > 0}">
+                        
+                        <!-- Préparer la liste des tâches pour l'API de copie -->
+                        <core:set var="taskIds" value=""/>
+                        <core:set var="taskIndex" value="0"/>
+                        
+                        <core:forEach var="taskRow" items="${featureTasks.rows}">
+                            <core:if test="${taskIndex != 0}">
+                                <core:set var="taskIds" value="${taskIds},"/>
+                            </core:if>
+                            <core:set var="taskIds" value="${taskIds}{&quot;_internalId&quot;: ${taskRow.prid}}"/>
+                            <core:set var="taskIndex" value="${taskIndex + 1}"/>
+                        </core:forEach>
+
+                        <!-- Étape 2.1: Copier les tâches via REST API -->
+                        <core:set var="copyResource" value="${XOGURL}/ppm/rest/v1/private/copyTasksTo/${projectRow.project_id}"/>
+                        
+                        <core:new var="copyUrl" className="java.net.URL">
+                            <core:arg type="java.lang.String" value="${copyResource}"/>
+                        </core:new>
+                        
+                        <core:invoke var="copyConnection" on="${copyUrl}" method="openConnection"/>
+                        <core:expr value="${copyConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+                        <core:expr value="${copyConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+                        <core:expr value="${copyConnection.setRequestMethod('PUT')}"/>
+                        <core:expr value="${copyConnection.setRequestProperty('Content-Type','application/json')}"/>
+                        <core:expr value="${copyConnection.setRequestProperty('x-api-force-patch','true')}"/>
+                        <core:expr value="${copyConnection.setDoOutput(true)}"/>
+                        
+                        <core:set var="copyBody" encode="false">
+                            <![CDATA[
+                            {
+                                "srcProjectID": ${projectRow.feature_id},
+                                "srcTaskIDList": {
+                                    "d": [${taskIds}]
+                                }
+                            }
+					
+                            ]]]]><![CDATA[>
+                        </core:set>
+						<gel:log level="INFO">Body: ${copyBody}</gel:log>
+                        <core:invoke var="copyOs" on="${copyConnection}" method="getOutputStream"/>
+                        <core:invoke var="copyBytes" on="${copyBody}" method="getBytes">
+                            <core:arg type="java.lang.String" value="utf-8"/>
+                        </core:invoke>
+                        <core:expr value="${copyOs.write(copyBytes, 0, size(copyBytes))}"/>
+
+                        <core:choose>
+                            <core:when test="${copyConnection.getResponseCode() == 200}">
+                                <gel:log level="INFO">Tasks copied successfully from feature ${projectRow.feature_id} to project ${projectRow.project_id}</gel:log>
+                                <core:invoke var="copyIs" on="${copyConnection}" method="getInputStream"/>
+                            </core:when>
+                            <core:otherwise>
+                                <gel:log level="ERROR">Failed to copy tasks: HTTP ${copyConnection.getResponseCode()}</gel:log>
+                                <core:invoke var="copyIs" on="${copyConnection}" method="getErrorStream"/>
+                            </core:otherwise>
+                        </core:choose>
+
+                        <!-- Lire la réponse de copie -->
+                        <core:new var="copyIsr" className="java.io.InputStreamReader">
+                            <core:arg type="java.io.InputStream" value="${copyIs}"/>
+                        </core:new>
+                        <core:new var="copyBr" className="java.io.BufferedReader">
+                            <core:arg type="java.io.Reader" value="${copyIsr}"/>
+                        </core:new>
+                        <core:new var="copyResponse" className="java.lang.StringBuffer"/>
+                        <core:set var="copyNextLine" value="${copyBr.readLine()}"/>
+                        <core:while test="${copyNextLine != null}">
+                            <core:expr value="${copyResponse.append(copyNextLine)}"/>
+                            <core:set var="copyNextLine" value="${copyBr.readLine()}"/>
+                        </core:while>
+                        <core:expr value="${copyBr.close()}"/>
+
+                        <!-- Attendre un peu avant les mises à jour -->
+                        <core:invokeStatic className="java.lang.Thread" method="sleep">
+                            <core:arg type="long" value="3000"/>
+                        </core:invokeStatic>
+
+                        <!-- Étape 2.2: Mettre à jour le pourcentage de complétion et les dépendances -->
+                        <!-- Récupérer les nouvelles tâches créées dans le projet -->
+                        <sql:query dataSource="${connect}" escapeText="false" var="newProjectTasks">
+                            <![CDATA[
+                            SELECT 
+                                pt.prid as new_task_id,
+                                pt.prname as new_task_name,
+                                ft.prid as original_task_id,
+                                ft.prpctcomplete as original_percent,
+                                ft.prstart as original_start,
+                                ft.prfinish as original_finish
+                            FROM prtask pt
+                            JOIN prtask ft ON ft.prname = pt.prname 
+                                AND ft.prprojectid = ${projectRow.feature_id}
+                            WHERE pt.prprojectid = ${projectRow.project_id}
+                            AND pt.prid NOT IN (
+                                SELECT prid FROM prtask 
+                                WHERE prprojectid = ${projectRow.project_id}
+                                AND CREATED_DATE < (CURRENT_TIMESTAMP - INTERVAL '1 minute')
+                            )
+                            ]]]]><![CDATA[>
+                        </sql:query>
+
+                        <!-- Mettre à jour chaque tâche avec son pourcentage de complétion -->
+                        <core:forEach var="newTaskRow" items="${newProjectTasks.rows}">
+                            
+                            <!-- Mise à jour via REST API -->
+                            <core:set var="updateResource" value="${XOGURL}/ppm/rest/v1/projects/${projectRow.project_id}/tasks/${newTaskRow.new_task_id}"/>
+                            
+                            <core:new var="updateUrl" className="java.net.URL">
+                                <core:arg type="java.lang.String" value="${updateResource}"/>
+                            </core:new>
+                            
+                            <core:invoke var="updateConnection" on="${updateUrl}" method="openConnection"/>
+                            <core:expr value="${updateConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+                            <core:expr value="${updateConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+                            <core:expr value="${updateConnection.setRequestMethod('PUT')}"/>
+                            <core:expr value="${updateConnection.setRequestProperty('Content-Type','application/json')}"/>
+                            <core:expr value="${updateConnection.setRequestProperty('x-api-force-patch','true')}"/>
+                            <core:expr value="${updateConnection.setDoOutput(true)}"/>
+
+                            <core:set var="updateBody" encode="false">
+                                <![CDATA[
+                                {
+                                    "percentComplete": ${newTaskRow.original_percent}
+                                }
+                                ]]]]><![CDATA[>
+                            </core:set>
+
+                            <core:invoke var="updateOs" on="${updateConnection}" method="getOutputStream"/>
+                            <core:invoke var="updateBytes" on="${updateBody}" method="getBytes">
+                                <core:arg type="java.lang.String" value="utf-8"/>
+                            </core:invoke>
+                            <core:expr value="${updateOs.write(updateBytes, 0, size(updateBytes))}"/>
+
+                            <core:choose>
+                                <core:when test="${updateConnection.getResponseCode() == 200}">
+                                    <gel:log level="INFO">Updated percent complete for task ${newTaskRow.new_task_name}: ${newTaskRow.original_percent}%</gel:log>
+                                </core:when>
+                                <core:otherwise>
+                                    <gel:log level="WARN">Failed to update percent complete for task ${newTaskRow.new_task_id}: HTTP ${updateConnection.getResponseCode()}</gel:log>
+                                </core:otherwise>
+                            </core:choose>
+
+                            <!-- Attendre entre les mises à jour -->
+                            <core:invokeStatic className="java.lang.Thread" method="sleep">
+                                <core:arg type="long" value="1000"/>
+                            </core:invokeStatic>
+
+                        </core:forEach>
+
+                        <!-- Étape 2.3: Copier les dépendances via XOG -->
+                        <!-- Récupérer les dépendances de la feature source -->
+                        <!-- <sql:query dataSource="${connect}" escapeText="false" var="taskDependencies"> -->
+                            <!-- <![CDATA[ -->
+                            <!-- SELECT  -->
+                                <!-- pd.prid as dependency_id, -->
+                                <!-- pd.PRPREDTASKID as predecessor_id, -->
+                                <!-- pd.PRSUCCTASKID as successor_id, -->
+                                <!-- pd.prtype as dependency_type, -->
+                                <!-- pd.prlagFORMAT  as lag_time, -->
+                                <!-- pt_pred.prname as predecessor_name, -->
+                                <!-- pt_succ.prname as successor_name -->
+                            <!-- FROM prdependency pd -->
+                            <!-- JOIN prtask pt_pred ON pt_pred.prid = pd.PRPREDTASKID -->
+                            <!-- JOIN prtask pt_succ ON pt_succ.prid = pd.PRSUCCTASKID -->
+                            <!-- WHERE pt_pred.prprojectid = ${projectRow.feature_id} -->
+                            <!-- AND pt_succ.prprojectid = ${projectRow.feature_id} -->
+                            <!-- ]]]]><![CDATA[> -->
+                        <!-- </sql:query> -->
+
+                        <!-- <core:if test="${taskDependencies.getRowCount() > 0}"> -->
+                            <!-- <gel:log level="INFO">Found ${taskDependencies.getRowCount()} dependencies to copy</gel:log> -->
+
+                            <!-- Construire le XML XOG pour les dépendances -->
+                            <!-- <core:set var="dependencyXML" encode="false"> -->
+                                <!-- <![CDATA[ -->
+                                <!-- <NikuDataBus xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../xsd/nikuxog_dependency.xsd"> -->
+                                <!-- <Header version="15.9.2" action="write" objectType="dependency" externalSource="NIKU"/> -->
+                                <!-- <Dependencies> -->
+                                <!-- ]]]]><![CDATA[> -->
+                            <!-- </core:set> -->
+
+                            <!-- <core:forEach var="depRow" items="${taskDependencies.rows}"> -->
+                                 <!-- Trouver les IDs des nouvelles tâches correspondantes --> 
+                                <!-- <sql:query dataSource="${connect}" escapeText="false" var="newPredTask"> -->
+                                    <!-- <![CDATA[ -->
+                                    <!-- SELECT prid FROM prtask  -->
+                                    <!-- WHERE prprojectid = ${projectRow.project_id}  -->
+                                    <!-- AND prname = '${depRow.predecessor_name}' -->
+                                    <!-- ]]]]><![CDATA[> -->
+                                <!-- </sql:query> -->
+                                
+                                <!-- <sql:query dataSource="${connect}" escapeText="false" var="newSuccTask"> -->
+                                    <!-- <![CDATA[ -->
+                                    <!-- SELECT prid FROM prtask  -->
+                                    <!-- WHERE prprojectid = ${projectRow.project_id}  -->
+                                    <!-- AND prname = '${depRow.successor_name}' -->
+                                    <!-- ]]]]><![CDATA[> -->
+                                <!-- </sql:query> -->
+
+                                <!-- <core:if test="${newPredTask.getRowCount() > 0 and newSuccTask.getRowCount() > 0}"> -->
+                                    <!-- <core:set var="dependencyXML"  encode="false" > -->
+									 <!-- <![CDATA[ -->
+									 <!-- ${dependencyXML} -->
+                                        <!-- <Dependency predecessorTaskId='${newPredTask.rows[0].prid}'  -->
+                                                   <!-- successorTaskId='${newSuccTask.rows[0].prid}'  -->
+                                                   <!-- type='${depRow.dependency_type}'  -->
+                                                   <!-- lag='${depRow.lag_time}'/> -->
+									 <!-- ]]]]><![CDATA[> -->
+									 <!-- </core:set> -->
+                                <!-- </core:if> -->
+                            <!-- </core:forEach> -->
+
+                            <!-- <core:set var="dependencyXML" encode="false"> -->
+								<!-- <![CDATA[ -->
+									<!-- ${dependencyXML} -->
+                                <!-- </Dependencies> -->
+                                <!-- </NikuDataBus> -->
+								<!-- ]]]]><![CDATA[> -->
+							<!-- </core:set> -->
+
+                            <!-- Envoyer les dépendances via XOG -->
+                            <!-- <core:set var="xogResource" value="${XOGURL}/niku/xog"/> -->
+                            <!-- <core:new var="xogUrl" className="java.net.URL"> -->
+                                <!-- <core:arg type="java.lang.String" value="${xogResource}"/> -->
+                            <!-- </core:new> -->
+                            
+                            <!-- <core:invoke var="xogConnection" on="${xogUrl}" method="openConnection"/> -->
+                            <!-- <core:expr value="${xogConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/> -->
+                            <!-- <core:expr value="${xogConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/> -->
+                            <!-- <core:expr value="${xogConnection.setRequestMethod('POST')}"/> -->
+                            <!-- <core:expr value="${xogConnection.setRequestProperty('Content-Type','text/xml; charset=UTF-8')}"/> -->
+                            <!-- <core:expr value="${xogConnection.setDoOutput(true)}"/> -->
+
+                            <!-- <core:invoke var="xogOs" on="${xogConnection}" method="getOutputStream"/> -->
+                            <!-- <core:invoke var="xogBytes" on="${dependencyXML}" method="getBytes"> -->
+                                <!-- <core:arg type="java.lang.String" value="utf-8"/> -->
+                            <!-- </core:invoke> -->
+                            <!-- <core:expr value="${xogOs.write(xogBytes, 0, size(xogBytes))}"/> -->
+
+                            <!-- <core:choose> -->
+                                <!-- <core:when test="${xogConnection.getResponseCode() == 200}"> -->
+                                    <!-- <gel:log level="INFO">Dependencies copied successfully via XOG</gel:log> -->
+                                <!-- </core:when> -->
+                                <!-- <core:otherwise> -->
+                                    <!-- <gel:log level="WARN">Failed to copy dependencies via XOG: HTTP ${xogConnection.getResponseCode()}</gel:log> -->
+                                <!-- </core:otherwise> -->
+                            <!-- </core:choose> -->
+
+                        <!-- </core:if> -->
+
+                    </core:if>
+
+                    <gel:log level="INFO">Completed processing project ${projectRow.project_name}</gel:log>
+
+                </core:forEach>
+
+                <gel:log level="INFO">Script execution completed successfully</gel:log>
+
+            </core:catch>
+        </core:otherwise>
+    </core:choose>
+
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: import task from feature to project - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

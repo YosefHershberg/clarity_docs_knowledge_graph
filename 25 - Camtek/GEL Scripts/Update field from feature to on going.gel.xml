@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Update field from feature to on going" code="update_field" version_id="5114130" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Update field from feature to on going - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5177591" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+	
+		<sql:query dataSource="${connect}" escapeText="false" var="projectID">
+								<![CDATA[	
+								select distinct ot.feat_int
+								from prtask t join odf_ca_task ot on ot.id=t.prid 
+								join odf_ca_inv ii on t.prprojectid = ii.id
+								where ii.type_in in ('6','3')
+								and (ot.feat_int is not null )	 
+								]]]]><![CDATA[>
+		</sql:query>
+	
+	<core:forEach var="rowP" items="${projectID.rows}" indexVar="index">
+	
+	<gel:log>projectID : ${rowP.feat_int}</gel:log>
+
+		<sql:query dataSource="${connect}" escapeText="false" var="projectFrom">
+								<![CDATA[	
+								SELECT 
+								i.id,
+								cp.tfs_num,
+								 REGEXP_REPLACE(i.name, '[\n\r\t\"\\]', '', 'g') AS parentTask,
+								 TO_CHAR(cp.commitment_date, 'yyyy-MM-ddT00:00:00') AS Schedule_Start_Date,
+								cp.cmtk_feature_status,
+								cp.sw_version,
+								cp.project_priority,
+								cp.orig_tfs
+								FROM odf_ca_project cp
+								JOIN inv_investments i ON i.id = cp.id
+								where i.id=${rowP.feat_int}
+										
+								]]]]><![CDATA[>
+		</sql:query>
+		
+		<sql:query dataSource="${connect}" escapeText="false" var="assigned_group">
+								<![CDATA[
+			                       SELECT 
+								  CASE 
+									WHEN COUNT(*) = 0 THEN NULL
+									ELSE '[' || string_agg('"' || value || '"', ', ') || ']'
+								  END AS value_array
+								FROM ODF_MULTI_VALUED_LOOKUPS
+								WHERE attribute = 'assigned_group'
+								  AND object = 'project'
+								  AND pk_id = ${rowP.feat_int}
+								]]]]><![CDATA[>
+		</sql:query>
+
+
+
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="tasksUpdate">
+								<![CDATA[	
+								select t.prid,t.prprojectid ,t.pristask,t.prname
+								from prtask t join odf_ca_task ot on ot.id=t.prid 
+								where ot.feat_int = (
+								select cp.id from odf_ca_project cp where   cp.id=${rowP.feat_int})
+								
+								]]]]><![CDATA[>
+		</sql:query>
+		<core:forEach var="rowQ" items="${tasksUpdate.rows}" indexVar="index">
+				<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${rowQ.prprojectid}/tasks/${rowQ.prid}"/>
+				<core:new var="restUrl" className="java.net.URL">
+					<core:arg type="java.lang.String" value="${restResource}"/>
+				</core:new>
+				<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+				<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+				<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+				<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+				<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+				<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+				<core:expr value="${restConnection.setDoOutput(true)}"/>
+				<core:set var="restBody" encode="false">
+				
+							<core:if test="${rowQ.pristask == 0 }">
+							<![CDATA[
+									{
+										"name":"${projectFrom.rows[0].parentTask}"
+							]]]]><![CDATA[>
+							</core:if>
+							<core:if test="${rowQ.pristask == 1 }">
+								
+							<![CDATA[
+									{
+										"name":"${rowQ.prname}"
+							]]]]><![CDATA[>
+							</core:if>
+							
+							
+							
+							
+							
+							<core:if test="${(projectFrom.rows[0].tfs_num!= '' and  projectFrom.rows[0].tfs_num!= NULL)  }">
+							
+									<![CDATA[
+									
+									,"p_tfs_parent":"${projectFrom.rows[0].tfs_num}"	
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].tfs_num == '' or  projectFrom.rows[0].tfs_num == NULL )}">
+
+									<![CDATA[
+									
+									,"p_tfs_parent": null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							
+							<core:if test="${(projectFrom.rows[0].sw_version!= '' and  projectFrom.rows[0].sw_version!= NULL)  }">
+							
+									<![CDATA[
+									
+									,"p_SW_version":"${projectFrom.rows[0].sw_version}"	
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].sw_version == '' or  projectFrom.rows[0].sw_version == NULL )}">
+
+									<![CDATA[
+									
+									,"p_SW_version": null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].project_priority!= '' and  projectFrom.rows[0].project_priority!= NULL)}">
+							
+					
+									<![CDATA[
+									
+									,"p_Feature_priority":"${projectFrom.rows[0].project_priority}" 
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].project_priority == '' or  projectFrom.rows[0].project_priority == NULL) }">
+		
+							
+									<![CDATA[
+									
+									,"p_Feature_priority":null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].Schedule_Start_Date!= '' and  projectFrom.rows[0].Schedule_Start_Date!= NULL) }">
+							
+			
+									<![CDATA[
+									
+									,"p_commitment_date":"${projectFrom.rows[0].Schedule_Start_Date}"           
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].Schedule_Start_Date == '' or  projectFrom.rows[0].Schedule_Start_Date == NULL) }">
+					
+									<![CDATA[
+									
+									,"p_commitment_date":""
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].cmtk_feature_status!= '' and  projectFrom.rows[0].cmtk_feature_status!= NULL) }">
+							
+											
+									<![CDATA[
+									
+									,"p_parent_Feat_stat":"${projectFrom.rows[0].cmtk_feature_status}"   
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].cmtk_feature_status == '' or  projectFrom.rows[0].cmtk_feature_status == NULL) }">
+							
+							
+									<![CDATA[
+									
+									,"p_parent_Feat_stat":null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+					
+							<core:if test="${(projectFrom.rows[0].orig_tfs == '' or  projectFrom.rows[0].orig_tfs == NULL) }">
+									<![CDATA[
+									
+									,"p_orig_tfstask":""
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].orig_tfs != '' and  projectFrom.rows[0].orig_tfs != NULL)}">
+									<![CDATA[
+									
+									,"p_orig_tfstask":"${projectFrom.rows[0].orig_tfs}"
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<![CDATA[
+									,"p_parent_link":"${XOGURL}/pm/#/project/${projectFrom.rows[0].id}/details"
+										 }
+							]]]]><![CDATA[>
+				</core:set>
+					
+			
+				<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+				<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+					<core:arg type="java.lang.String" value="utf-8"/>
+				</core:invoke>
+				<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+				<core:choose>
+					<core:when test="${restConnection.getResponseCode() == 200}">
+						<gel:log >success : 200 </gel:log>
+						<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+					</core:when>
+					<core:otherwise>
+						<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+						<gel:log >${restConnection.getResponseCode()}</gel:log>
+						<gel:log >${restConnection.getErrorStream()}</gel:log>
+						<gel:log >NOT success </gel:log>
+					</core:otherwise>
+				</core:choose>
+				<core:new var="isr" className="java.io.InputStreamReader">
+					<core:arg type="java.io.InputStream" value="${is}"/>
+				</core:new>
+				<core:new var="br" className="java.io.BufferedReader">
+					<core:arg type="java.io.Reader" value="${isr}"/>
+				</core:new>
+				<core:new var="response" className="java.lang.StringBuffer"/>
+				<core:set var="nextLine" value="${br.readLine()}"/>
+				<core:while test="${nextLine != null}">
+					<core:expr value="${response.append(nextLine)}"/>
+					<core:set var="nextLine" value="${br.readLine()}"/>
+				</core:while>
+				<core:expr value="${br.close()}"/>
+				<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+				<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+				<core:set var="prjGsonPut" value="${jsonElement.getAsJsonObject()}"/>
+				<gel:log level="INFO">Put data:${prjGsonPut}</gel:log>
+				<!-- end PUT api -->
+		</core:forEach>
+
+</core:forEach>
+
+	
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Update field from feature to on going - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

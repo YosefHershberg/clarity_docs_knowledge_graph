@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Population of the Validation field in the Features object On Going - change No" code="Validation_No_by_taskOnGoing" version_id="5131154" mode="Active" primary_object="Task" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( ( ( ( ( ( Task % Complete != Task % Complete [Previous Value] ) and ( Task Task Phase = 'In Progress' ) ) and ( ( Project (Task Investment) Camtek Investment Type = 'On Going Feature' ) or ( Project (Task Investment) Camtek Investment Type = 'On Going CMM' ) ) ) and ( Task % Complete &lt; 1 ) ) and ( Task % Complete [Previous Value] = 1 ) ) and ( Task Feature Internal Link != null ) ) or ( ( ( ( ( Task Feature Internal Link != null ) and ( Task Task Phase != Task Task Phase [Previous Value] ) ) and ( Task Task Phase = 'In Progress' ) ) and ( ( Project (Task Investment) Camtek Investment Type = 'On Going Feature' ) or ( Project (Task Investment) Camtek Investment Type = 'On Going CMM' ) ) ) and ( Task % Complete = 0 ) ) ) or ( ( ( ( ( Task Task Phase = 'In Progress' ) and ( Task Feature Internal Link != Task Feature Internal Link [Previous Value] ) ) and ( Task Feature Internal Link != null ) ) and ( ( Project (Task Investment) Camtek Investment Type = 'On Going Feature' ) or ( Project (Task Investment) Camtek Investment Type = 'On Going CMM' ) ) ) and ( Task % Complete = 0 ) ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( ( ( ( ( ( Task % Complete != Task % Complete [Previous Value] ) and ( Task Task Phase = 'In Progress' ) ) and ( ( Project (Task Investment) Camtek Investment Type = 'On Going Feature' ) or ( Project (Task Investment) Camtek Investment Type = 'On Going CMM' ) ) ) and ( Task % Complete &lt; 1 ) ) and ( Task % Complete [Previous Value] = 1 ) ) and ( Task Feature Internal Link != null ) ) or ( ( ( ( ( Task Feature Internal Link != null ) and ( Task Task Phase != Task Task Phase [Previous Value] ) ) and ( Task Task Phase = 'In Progress' ) ) and ( ( Project (Task Investment) Camtek Investment Type = 'On Going Feature' ) or ( Project (Task Investment) Camtek Investment Type = 'On Going CMM' ) ) ) and ( Task % Complete = 0 ) ) ) or ( ( ( ( ( Task Task Phase = 'In Progress' ) and ( Task Feature Internal Link != Task Feature Internal Link [Previous Value] ) ) and ( Task Feature Internal Link != null ) ) and ( ( Project (Task Investment) Camtek Investment Type = 'On Going Feature' ) or ( Project (Task Investment) Camtek Investment Type = 'On Going CMM' ) ) ) and ( Task % Complete = 0 ) ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisTask Task System Partition only thisProject Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Population of the Validation field in the Features object On Going - change No - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description GEL Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description ( Project.thisProject Fleg send mail validation != 1 ) Finish ( Project.thisProject Fleg send mail validation = 1 ) Send AI and Email Continue</page_text>
+      <action id="5194618" name="GEL" type="stepCustomAction">
+        <page_text>Action Name Action ID GEL Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+	<sql:query dataSource="${connect}" escapeText="false" var="valid_ready">
+								<![CDATA[	
+									SELECT p.id,ot.feat_int
+									from prtask t join  odf_ca_task ot on ot.id=t.prid 
+									join odf_ca_project p on p.id= ot.feat_int
+									where  t.prid= ${gel_objectInstanceId}
+									and p.valid_ready = 1
+									and ot.feature_status = '2' and t.prpctcomplete != 1  and t.pristask=1 
+									
+							]]]]><![CDATA[></sql:query>
+	<core:if test="${valid_ready.getRowCount() != 0 }">
+		<gel:log>_internalId : ${valid_ready.rows[0].feat_int}</gel:log>
+		<sql:query dataSource="${connect}" escapeText="false" var="projectId">
+								<![CDATA[	
+									SELECT t.prprojectid
+									from prtask t 
+									where  t.prid= ${gel_objectInstanceId}
+									
+							]]]]><![CDATA[></sql:query>
+		<sql:update dataSource="${connect}" escapeText="false" var="updateFleg">
+								<![CDATA[	
+									update odf_ca_project	
+									set flegsendmailvalid = 1
+									where id = ${projectId.rows[0].prprojectid}
+									
+									
+									 
+										
+							]]]]><![CDATA[></sql:update>
+		<!--rest api : PUT Features : insert id created of tfs in clarity in Features -->
+		<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+		<gel:log>${restResource}</gel:log>
+		<core:new var="restUrl" className="java.net.URL">
+			<core:arg type="java.lang.String" value="${restResource}"/>
+		</core:new>
+		<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+		<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+		<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+		<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+		<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+		<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+		<core:expr value="${restConnection.setDoOutput(true)}"/>
+		<core:set var="restBody" encode="false">
+									<![CDATA[
+										
+										{
+										  "d": [
+											{
+											  "p_valid_ready": false,
+											  "_internalId": ${valid_ready.rows[0].feat_int}
+											}
+										  ]
+										}
+		
+									]]]]><![CDATA[></core:set>
+		<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+		<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+			<core:arg type="java.lang.String" value="utf-8"/>
+		</core:invoke>
+		<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+		<core:choose>
+			<core:when test="${restConnection.getResponseCode() == 200}">
+				<gel:log>success : 200 </gel:log>
+				<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+			</core:when>
+			<core:otherwise>
+				<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+				<gel:log>${restConnection.getResponseCode()}</gel:log>
+				<gel:log>${restConnection.getErrorStream()}</gel:log>
+				<gel:log>NOT success </gel:log>
+			</core:otherwise>
+		</core:choose>
+		<core:new var="isr" className="java.io.InputStreamReader">
+			<core:arg type="java.io.InputStream" value="${is}"/>
+		</core:new>
+		<core:new var="br" className="java.io.BufferedReader">
+			<core:arg type="java.io.Reader" value="${isr}"/>
+		</core:new>
+		<core:new var="response" className="java.lang.StringBuffer"/>
+		<core:set var="nextLine" value="${br.readLine()}"/>
+		<core:while test="${nextLine != null}">
+			<core:expr value="${response.append(nextLine)}"/>
+			<core:set var="nextLine" value="${br.readLine()}"/>
+		</core:while>
+		<core:expr value="${br.close()}"/>
+		<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+		<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+		<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+		<gel:log level="INFO">result json:${prjGsonPutFeatures}</gel:log>
+		<!-- end PUT api -->
+		<!--Update Development Phase End task to 0% complete -->
+		<sql:query dataSource="${connect}" escapeText="false" var="TaskUC">
+									<![CDATA[	
+									SELECT t.prid
+									FROM odf_ca_project  p
+									join prtask t on t.prprojectid = p.id
+									join odf_ca_task ot on ot.id = t.prid 
+									where  p.id =  ${valid_ready.rows[0].feat_int}
+									and ot.phase_milestone = '1'
+									
+									]]]]><![CDATA[></sql:query>
+		<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${valid_ready.rows[0].feat_int}/tasks/${TaskUC.rows[0].prid}"/>
+		<core:new var="restUrl" className="java.net.URL">
+			<core:arg type="java.lang.String" value="${restResource}"/>
+		</core:new>
+		<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+		<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+		<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+		<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+		<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+		<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+		<core:expr value="${restConnection.setDoOutput(true)}"/>
+		<core:set var="restBody" encode="false">
+									
+								<![CDATA[
+									{
+									  "percentComplete":0
+									}
+								]]]]><![CDATA[></core:set>
+		<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+		<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+			<core:arg type="java.lang.String" value="utf-8"/>
+		</core:invoke>
+		<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+		<core:choose>
+			<core:when test="${restConnection.getResponseCode() == 200}">
+				<gel:log>success : 200 </gel:log>
+				<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+			</core:when>
+			<core:otherwise>
+				<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+				<gel:log>${restConnection.getResponseCode()}</gel:log>
+				<gel:log>${restConnection.getErrorStream()}</gel:log>
+				<gel:log>NOT success </gel:log>
+			</core:otherwise>
+		</core:choose>
+		<core:new var="isr" className="java.io.InputStreamReader">
+			<core:arg type="java.io.InputStream" value="${is}"/>
+		</core:new>
+		<core:new var="br" className="java.io.BufferedReader">
+			<core:arg type="java.io.Reader" value="${isr}"/>
+		</core:new>
+		<core:new var="response" className="java.lang.StringBuffer"/>
+		<core:set var="nextLine" value="${br.readLine()}"/>
+		<core:while test="${nextLine != null}">
+			<core:expr value="${response.append(nextLine)}"/>
+			<core:set var="nextLine" value="${br.readLine()}"/>
+		</core:while>
+		<core:expr value="${br.close()}"/>
+		<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+		<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+		<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+		<gel:log level="INFO">Update task to 0:${prjGsonPutFeatures}</gel:log>
+	</core:if>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Population of the Validation field in the Features object On Going - change No - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Send AI and Email,Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+    <step id="5194810">
+      <page_text>General Step Name Step ID Send_AI_and_Email Status Validated Description Group [--Select--] Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description AI Email Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish</page_text>
+      <action id="5194616" name="AI" type="stepManualAction">
+        <page_text>Action Name Action ID AI Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Actions Action Object thisProject thisTask Actions Available Approved Rejected Approved With Conditions Done Escalate Resolved Resubmit Selected Require Comment (New User Experience Only) Action Item Message Subject Description Priority Low Medium High Enter Assignees [ Quick Add Assignees ] Assignees Dmitri Dobritski Make Action Item and attached objects available to other Steps Only display assignee status for the current user Document Attachments Document Attachments Return = Required = Enter Once = Unique //end_content --&gt;</page_text>
+      </action>
+      <action id="5194617" name="Email" type="stepCustomAction">
+        <page_text>Action Name Action ID Email Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script
+        xmlns:core="jelly:core"
+        xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
+        xmlns:mail="jelly:email"
+        xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary"
+        xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/"
+        xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+        xmlns:sql="jelly:sql"
+        xmlns:util="jelly:util"
+        xmlns:xog="http://www.niku.com/xog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <core:catch var="errorVar">
+        <gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+    <core:choose>
+        <core:when test="${errorVar != null}">
+            <gel:log level="ERROR">Database connection failed!</gel:log>
+        </core:when>
+        <core:otherwise>
+            <!-- Get System Mail Server Information -->
+            <gel:parse file="../config/properties.xml" var="properties"/>
+            <gel:set asString="true" select="$properties//mailServer/@host" var="v_mail_host"/>
+            <gel:set asString="true" select="$properties//mailServer/@defaultSenderAddress" var="v_mail_from"/>
+            <util:tokenize delim="/" var="entryUrl">
+                <gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+            </util:tokenize>
+            <core:set value="http://${entryUrl[1]}" var="appservername"/>
+			<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+            <gel:log>appservername: ${appservername} v_mail_host: ${v_mail_host} v_mail_from: ${v_mail_from}</gel:log>
+            <gel:parameter default="user@mail.com" var="to_mail"/>
+            <core:catch var="logicserror">
+         
+		 
+		 <!--Fleg that helpp us to send mail  -->
+			<sql:query dataSource="${connect}" escapeText="false" var="projectId">
+								<![CDATA[	
+									SELECT t.prprojectid
+									from prtask t 
+									where  t.prid= ${gel_objectInstanceId}
+									
+							]]]]><![CDATA[>
+			</sql:query>
+		
+			<sql:update dataSource="${connect}" escapeText="false" var="updateFleg">
+								<![CDATA[	
+									update odf_ca_project	
+									set flegsendmailvalid = 0
+									where id = ${projectId.rows[0].prprojectid}
+										
+							]]]]><![CDATA[>
+			</sql:update>
+			 <!--Fleg that help us to send mail  -->	
+			 
+			 <!--Send email  --> 
+					<sql:query dataSource="${connect}" escapeText="false" var="dataProject">
+						<![CDATA[
+								SELECT OP.tfs_num, OP.ID
+								FROM PRTASK T
+								JOIN odf_ca_project OP ON OP.ID = T.PRPROJECTID
+								WHERE T.PRID= ${gel_objectInstanceId}
+									
+
+						 ]]]]><![CDATA[>
+              
+						</sql:query>
+				
+				
+	
+				
+            </core:catch>
+            <core:choose>
+                <core:when test="${logicserror != null}">
+                    <gel:log level="WARN">Error in process: ${logicserror}</gel:log>
+                </core:when>
+                <core:otherwise>
+                 
+						<core:if test="${dataProject.getRowCount() != 0 }">
+						   <gel:log >Im in </gel:log>
+							
+						<!--dmitrid@camtek.com -->
+									 
+							   <gel:email from="username@mailserver.com"  subject="Feature ${dataProject.rows[0].tfs_num} is ready for validation" to="dmitrid@camtek.com"> 
+							   
+							   
+							   
+									<![CDATA[
+									
+									<table  style="border: 2px solid black; padding: 2%; display: inline-block; overflow: hidden; width: 100%;" >
+										<p ><strong>  Dear Dobritski Dmitri</strong><br><br></p>
+										<p>Feature ${dataProject.rows[0].tfs_num} is ready for validation</p> 
+										<td style=" border: 1px solid black; border-collapse: collapse;">
+														<div>
+															<a href="${XOGURL}/pm/#/project/${dataProject.rows[0].prprojectid}/details" 
+															   target="_blank">
+																Link
+															</a>
+														</div>
+										</td>  
+																			
+								
+									<![CDATA[	
+											
+										<p><strong><br></strong></p>
+										<p><em>This is an automated email. Please do not reply to this email.</em></p>
+										</table> 
+									]]]]><![CDATA[>
+								</gel:email>
+					
+						</core:if>
+		
+                </core:otherwise>
+            </core:choose>
+        </core:otherwise>
+    </core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+  </steps>
+</process>

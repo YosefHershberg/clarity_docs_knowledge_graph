@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Open New Project case 1.1" code="new_prj_1_1" version_id="5075077" mode="Active" primary_object="Project" status="Validated" creator="PPM Administrator" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="create" singleton="false">
+    <condition>( ( ( Project Project Type = 'Integrated Option' ) or ( Project Project Type = 'Option' ) ) or ( Project Project Type = 'Cost Reduction' ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Start Condition ( ( ( Project Project Type = 'Integrated Option' ) or ( Project Project Type = 'Option' ) ) or ( Project Project Type = 'Cost Reduction' ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisProject Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Open New Project case 1.1 - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description New open Project Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5138535" name="New open Project" type="stepManualAction">
+        <page_text>Action Name Action ID ai Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Actions Actions Available Approved Rejected Approved With Conditions Done Escalate Resolved Resubmit Selected Require Comment (New User Experience Only) Action Item Message Subject Description Priority Low Medium High Enter Assignees [ Quick Add Assignees ] Assignees Option, Int Options, and Cost Reduction notification - Camtek Make Action Item and attached objects available to other Steps Only display assignee status for the current user Document Attachments Document Attachments Return = Required = Enter Once = Unique //end_content --&gt;</page_text>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Open New Project case 1.1 - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

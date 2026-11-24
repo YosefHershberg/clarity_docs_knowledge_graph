@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="update Task when Completed change" code="upd_tsk_fields_backto_compl" version_id="5175218" mode="Active" primary_object="Task" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( Task % Complete != 1 ) and ( Task % Complete [Previous Value] = 1 ) ) and ( ( Investment (Task Parent) Camtek Investment Type = 'On Going CMM' ) or ( Investment (Task Parent) Camtek Investment Type = 'On Going Feature' ) ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( Task % Complete != 1 ) and ( Task % Complete [Previous Value] = 1 ) ) and ( ( Investment (Task Parent) Camtek Investment Type = 'On Going CMM' ) or ( Investment (Task Parent) Camtek Investment Type = 'On Going Feature' ) ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisTask Task System Partition only Project Investment System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: update Task when Completed change - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description upd Fixed Duration = No gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5242699" name="upd Fixed Duration = No" type="systemActionProperties">
+        <page_text>Action Name Action ID upd_f_n Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner System Action Object task.thisTask inv.Project Action Convert Object Lock all attributes Lock Selected Attributes Set % Complete Set Admin TFS monitoring Set Assigned Group Set Assigned Resource Filter Set Assigned Resource for Feature Set Assigned Resources Set Baseline Auto Save Set BCWP Override Set Category Set Charge Code Set Commitment Date Set Connect Set Cost Type Set Count predecssor Set Critical Set Cross Dependency Count Set Current Date Set Current Phase – Mark Set Customer Set Delay Reason Set Description Set Duration Set ECO\DCR Number Set ETC Set ETC TFS Set EV Calculation Method Set F/B Set Feature Initiator Set feature initiator for process Set Feature Internal Link Set Feature Status Set Feature Task Priority Set Financial Work Type Set Finish Set Finish No Earlier Than Set Finish No Later Than Set Fixed Duration Set For Status Set FRT - TFS link Set Guidelines Set Hold Task Set ID Set Include in Status Reporting Set Is Private Branch Set Key Task Set Last Update From TFS Set Locked Set Machine Type Set Method External ID Set Microsoft Project Task Type Set Milestone Set Must Finish On Set Must Start On Set Name Set Nextplus Link Set On Leave Set On Leave ID Set Open for Time Entry Set Original Duration Set Original ETC Set Original Finish Set Original TFS Number Set Parent Set Parent Link Set Phase Milestone Set Priority Set Project Request Set Ready For Customer Set Ready For Delivery Set Ready For Delivery Feature Set Ready For QA Set Ready For Validation Set Reason for Delay Set Reason for delay flag Set Related Risk Set Release Date Set Saving ETC Set Short Name Set Sprint Set Sprint Phases Set Start Set Start No Earlier Than Set Start No Later Than Set Status Set SW Version Set Task Owner Set Task Phase Set Task POC Set Task Priority Set Task Tab Set Task Type Set TFS Active/Non Active Set TFS Last Update Set TFS Link Set TFS Number Set TFS Parent Set Tool Required Set Top-down % Set User Story Description Set User Text 1 Set Version Unlock all attributes Unlock Selected Attributes Determines if the task's duration is fixed Fixed Duration Yes No Return = Required = Enter Once = Unique //end_content --&gt;</page_text>
+      </action>
+      <action id="5242700" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+		<core:catch var="errorVar">
+			<gel:setDataSource dbId="Niku" var="connect"/>
+		</core:catch>
+		<core:choose>
+			<core:when test="${errorVar != null}">
+				<gel:log level="ERROR">Database connection failed!</gel:log>
+			</core:when>
+			<core:otherwise>
+				<core:catch var="logicserror">
+					<gel:parameter var="debug_flag" default="1"/>
+					
+					<!-- Login to XOG -->
+					<gel:parse file="../config/properties.xml" var="properties"/>
+					<util:tokenize delim="/" var="entryUrl">
+						<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+					</util:tokenize>
+					<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+					<core:if test="${debug_flag != 0}">
+						<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+					</core:if>
+					
+					<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+					<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+					<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+					<core:set value="${secId.getUserName()}" var="xog_login"/>
+					<core:set value="${secId.getPWD()}" var="xog_password"/>
+					<core:set value="${secId.getSessionId()}" var="sessionID"/>
+					<core:if test="${debug_flag != 0}">
+						<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+					</core:if>
+					
+					<!-- Task assignments -->
+					<sql:query dataSource="${connect}" escapeText="false" var="assignments">
+						<![CDATA[
+							SELECT t.prprojectid,
+								   CASE WHEN inv.odf_object_code = 'cmn_team_inv'
+										THEN 'custCmnTeamInvs' ELSE 'projects' END AS objectCode,
+								   a.prid AS assignmentId
+							FROM prassignment a
+							JOIN prtask t ON t.prid = a.prtaskid
+							JOIN inv_investments inv ON inv.id = t.prprojectid
+							WHERE a.prtaskid = ${gel_objectInstanceId}
+							ORDER BY a.prid
+						]]]]><![CDATA[>
+					</sql:query>
+
+					<core:if test="${assignments.rowCount > 0}">
+
+						<core:set var="ObjectCode" value="${assignments.rows[0].objectCode}"/>
+						<core:set var="projectId"  value="${assignments.rows[0].prprojectid}"/>
+
+						<!-- Construct JSON "d" -->
+						<core:set var="items" value=""/>
+						<core:set var="sep" value=""/>
+						<core:forEach items="${assignments.rows}" var="row">
+							<core:set var="items" encode="false">${items}${sep}{"loadingPattern":"0","_internalId":${row.assignmentId}}</core:set>
+							<core:set var="sep" value=","/>
+						</core:forEach>
+						<core:set var="restBody" encode="false">{"d":[${items}]}</core:set>
+
+						<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${projectId}/tasks/${gel_objectInstanceId}/assignments"/>
+
+						<core:if test="${debug_flag != 0}">
+							<gel:log>restResource: ${restResource}</gel:log>
+							<gel:log>restBody: ${restBody}</gel:log>
+						</core:if>
+
+						<!-- PUT -->
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/> 
+					 <core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/> 
+						<core:expr value="${restConnection.setRequestProperty('Content-Type', 'application/json')}"/>
+						<core:expr value="${restConnection.setRequestProperty('x-api-force-patch', 'true')}"/>
+						<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+						<core:expr value="${restConnection.setDoOutput(true)}"/>
+
+						<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+						<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+							<core:arg type="java.lang.String" value="utf-8"/>
+						</core:invoke>
+						<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+						<core:expr value="${restOs.flush()}"/>
+						<core:expr value="${restOs.close()}"/>
+
+						<core:set var="respCode" value="${restConnection.getResponseCode()}"/>
+						<core:choose>
+							<core:when test="${respCode == 200}">
+								<core:if test="${debug_flag != 0}">
+									<gel:log>Success updating loadingPattern (${assignments.rowCount} assignments): 200</gel:log>
+								</core:if>
+							</core:when>
+							<core:otherwise>
+								<gel:log>Error updating loadingPattern: ${respCode}</gel:log>
+							</core:otherwise>
+						</core:choose>
+
+						<core:expr value="${restConnection.disconnect()}"/>
+					</core:if>
+					
+				</core:catch>
+				<core:if test="${logicserror != null}">
+					<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+				</core:if>
+			</core:otherwise>
+		</core:choose>
+	</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: update Task when Completed change - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

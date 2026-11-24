@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Sum Etc Feature" code="SumEtcFeature" version_id="5163205" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Sum Etc Feature - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5229685" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+	
+		<sql:update dataSource="${connect}" escapeText="false" var="SumEtc">
+						<![CDATA[
+							update odf_ca_project p
+							set remaining_effort = dataq.etcSum 
+							from 
+							(select SUM(COALESCE(NULLIF(OV2.prestsum, 0E-20::numeric), 0)) as etcSum ,ot.feat_int
+								FROM odf_ca_task ot
+								  JOIN prtask t ON t.prid = ot.id
+								  JOIN odf_ca_inv ci   ON ci.id = t.prprojectid
+								  LEFT JOIN ODF_TASK_V2 OV2 ON OV2.odf_pk = t.prid
+								  WHERE ci.type_in IN ('3','6')
+								AND ot.feat_int IS NOT NULL AND t.pristask=1
+								GROUP BY ot.feat_int
+								) dataq
+							WHERE dataq.feat_int = p.id
+						]]]]><![CDATA[>
+		</sql:update>
+					<gel:log>Updated rows: ${SumEtc}</gel:log>
+					
+					
+							<sql:update dataSource="${connect}" escapeText="false" var="SumEtc">
+						<![CDATA[
+							update odf_ca_project p
+							set remaining_effort = dataq.etcSum 
+							from 
+							(select SUM(COALESCE(NULLIF(OV2.prestsum, 0E-20::numeric), 0)) as etcSum ,t.prprojectid
+								FROM odf_ca_task ot
+								  JOIN prtask t ON t.prid = ot.id
+								  JOIN odf_ca_inv ci   ON ci.id = t.prprojectid
+								  LEFT JOIN ODF_TASK_V2 OV2 ON OV2.odf_pk = t.prid
+								  WHERE ci.type_in IN ('1')
+								AND t.pristask=1
+								GROUP BY t.prprojectid
+								) dataq
+							WHERE dataq.prprojectid = p.id
+						]]]]><![CDATA[>
+		</sql:update>
+					<gel:log>Updated rows: ${SumEtc}</gel:log>
+	
+					
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Sum Etc Feature - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

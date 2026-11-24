@@ -1,0 +1,607 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="update actual by pct complete - ALL" code="upd_act_by_pct_all" version_id="5113129" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: update actual by pct complete - ALL - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5176590" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				<core:set var="JWT_TOKEN" value="Bearer ***REDACTED***"/>
+                <core:set var="API_CLIENT" value="p123"/>
+				
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+				<core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+				
+				<!-- 1. Récupérer les informations de la tâche -->
+				<sql:query dataSource="${connect}" escapeText="false" var="TaskInfo">
+					<![CDATA[
+						SELECT prprojectid, prStart, prFinish,prid,prname,TO_CHAR(inv.schedule_start, 'YYYY-MM-DD') pstart,
+						case when inv.odf_object_code = 'cmn_team_inv' then 1 else 2 end objectCode
+						FROM prtask t
+						join inv_investments inv on t.prprojectID = inv.id
+						WHERE  t.PRPCTCOMPLETE = 1
+						AND t.prStatus != 2 AND t.pristask = 1
+						AND inv.odf_object_code IN ('cmn_team_inv','project') and t.prismilestone= 0 
+--and t.prid =5125006
+						--and prname = 'SW Merge to 10.0 Release version'
+--and prprojectid = 5111265
+--and prid = 5208588 
+					]]]]><![CDATA[>
+				</sql:query>
+				<core:forEach trim="true" items="${TaskInfo.rows}" var="task">
+				
+				<core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="nowMs"/>
+				<core:if test="${nowMs - lastLoginMs > 420000}">
+				  <gel:log level="INFO">Refreshing session (re-login) ...</gel:log>
+
+				  <!-- RE-LOGIN: אותו קוד בדיוק שיש לך למעלה -->
+				  <core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				  <core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				  <core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				  <core:set value="${secId.getSessionId()}" var="sessionID"/>
+
+				  <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+				  <gel:log level="INFO">Session refreshed. New sessionID=${sessionID}</gel:log>
+				</core:if>
+
+				
+				<core:set var="ObjectCode" value="projects"/>
+							<core:if test="${task.objectCode == 1}">
+								<core:set var="ObjectCode" value="custCmnTeamInvs"/>
+							</core:if>
+					
+					
+					<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${task.prprojectid}/tasks/${task.prid}"/>
+										
+					<core:if test="${debug_flag != 0}">
+						<gel:log>UPDATE Fixed Duration: ${restResource}</gel:log>
+					</core:if>
+					
+					<core:new var="restUrl" className="java.net.URL">
+						<core:arg type="java.lang.String" value="${restResource}"/>
+					</core:new>
+					<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+					<core:expr value="${restConnection.setRequestProperty('Authorization',JWT_TOKEN)}"/>
+					<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', API_CLIENT)}"/>
+					<!-- <core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/> -->
+					<!-- <core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/> -->
+					<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+					<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+					<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+					<core:expr value="${restConnection.setDoOutput(true)}"/>
+					
+					<core:set var="restBody" encode="false">
+						<![CDATA[
+							{
+								"isFixedDuration": true
+							}
+						]]]]><![CDATA[>
+					</core:set>
+					
+					<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+					<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+						<core:arg type="java.lang.String" value="utf-8"/>
+					</core:invoke>
+					<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+					
+					<core:choose>
+						<core:when test="${restConnection.getResponseCode() == 200}">
+							<core:if test="${debug_flag != 0}">
+								<gel:log>isFixedDuration: 200</gel:log>
+							</core:if>
+						</core:when>
+						<core:otherwise>
+							<gel:log>Error isFixedDuration: ${restConnection.getResponseCode()}</gel:log>
+						</core:otherwise>
+					</core:choose>
+					
+					
+					<!-- 2. Calculer la date du dimanche de la semaine actuelle -->
+					<sql:query dataSource="${connect}" escapeText="false" var="current_week">
+						<![CDATA[
+							SELECT 
+								TO_CHAR((current_date - (extract(dow from current_date)::int || ' days')::interval)::date, 'YYYY-MM-DD') AS current_sunday,
+								TO_CHAR(current_date, 'YYYY-MM-DD') AS today_date,
+								TO_CHAR('${task.prStart}'::date, 'YYYY-MM-DD') AS start_date
+						]]]]><![CDATA[>
+					</sql:query>
+					
+					<core:if test="${debug_flag != 0}">
+						<gel:log>task id : ${task.prid}  , task name: ${task.prname} </gel:log>
+						<gel:log>Current week Sunday: ${current_week.rows[0].current_sunday}</gel:log>
+						 <gel:log>Today's date: ${current_week.rows[0].today_date}</gel:log> 
+					</core:if>
+					
+					<!-- 3. Récupérer tous les assignments de la tâche courante -->
+					<sql:query dataSource="${connect}" escapeText="false" var="all_assignments">
+						<![CDATA[
+							SELECT a.PRID, a.prresourceid, a.prStart, a.prFinish,ROW_NUMBER() OVER (ORDER BY a.PRID) - 1 AS row_num
+							FROM PRASSIGNMENT a
+							JOIN prtask t ON a.PRTASKID = t.PRID
+							WHERE t.PRID = ${task.prid}
+						]]]]><![CDATA[>
+					</sql:query>
+					
+					<core:if test="${debug_flag != 0}">
+						<gel:log>before assignment foreach</gel:log>
+					</core:if>
+					<!-- 4. Pour chaque assignment -->
+					<core:forEach trim="true" items="${all_assignments.rows}" var="assignment">
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Processing assignment ${assignment.PRID} - Task Start: ${task.prStart}, Task Finish: ${task.prFinish}</gel:log>
+						</core:if>
+						
+						<!-- Calculer la semaine de début de l'assignment (dimanche) -->
+						<sql:query dataSource="${connect}" escapeText="false" var="assignment_start_week">
+							<![CDATA[
+								SELECT 
+									TO_CHAR(('${task.prStart}'::date - (extract(dow from '${task.prStart}'::date)::int || ' days')::interval)::date, 'YYYY-MM-DD') AS start_sunday
+							]]]]><![CDATA[>
+						</sql:query>
+						
+						<!-- Calculer la semaine de fin de l'assignment (dimanche) -->
+						<sql:query dataSource="${connect}" escapeText="false" var="assignment_finish_week">
+							<![CDATA[
+								SELECT 
+									TO_CHAR((' ${task.prFinish}'::date - (extract(dow from ' ${task.prFinish}'::date)::int || ' days')::interval)::date, 'YYYY-MM-DD') AS finish_sunday
+							]]]]><![CDATA[>
+						</sql:query>
+						
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Assignment start week Sunday: ${assignment_start_week.rows[0].start_sunday}</gel:log>
+							<gel:log>Assignment finish week Sunday: ${assignment_finish_week.rows[0].finish_sunday}</gel:log>
+						</core:if>
+						
+						<!-- 5. Générer toutes les semaines de l'assignment depuis le début jusqu'à la semaine courante incluse -->
+						<sql:query dataSource="${connect}" escapeText="false" var="weeks_to_process">
+							<![CDATA[
+								SELECT 
+									TO_CHAR(gs.week_start, 'YYYY-MM-DD') AS sunday,
+									TO_CHAR(gs.week_start + INTERVAL '6 days', 'YYYY-MM-DD') AS saturday,
+									CASE 
+										WHEN gs.week_start <= '${current_week.rows[0].current_sunday}'::date THEN 'current_or_past'
+										ELSE 'future'
+									END AS week_category
+								FROM (
+									SELECT generate_series(
+										'${assignment_start_week.rows[0].start_sunday}'::date,
+										'${assignment_finish_week.rows[0].finish_sunday}'::date,
+										interval '7 days'
+									)::date AS week_start
+								) AS gs
+								ORDER BY gs.week_start
+							]]]]><![CDATA[>
+						</sql:query>
+						
+						<!-- Pour chaque semaine de l'assignment -->
+						<core:forEach trim="true" items="${weeks_to_process.rows}" var="week">
+							<core:if test="${debug_flag != 0}">
+								<gel:log>Processing week: ${week.sunday} to ${week.saturday} (${week.week_category})</gel:log>
+							</core:if>
+							
+							<!-- Récupérer la valeur ETC pour cette semaine -->
+							<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${task.prprojectid}/tasks/${task.prid}/assignments?fields=resource,assignmentRoleID,startDate,finishDate,actuals,estimates,totalUsage,p_actual_c,estimateCurve,_isFavorite&amp;limit=100&amp;sort=resource+asc&amp;tsvParams=(periods%3D(estimateCurve,weeks,1,${week.sunday}T01:00:00,fiscal)),(workEffortUnit%3Ddays)"/>
+							
+							<core:if test="${debug_flag != 0}">
+								<gel:log>GET ETC URL: ${restResource}</gel:log>
+							</core:if>
+							
+							<core:new var="restUrl" className="java.net.URL">
+								<core:arg type="java.lang.String" value="${restResource}"/>
+							</core:new>
+							<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+							<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+							<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+							<core:expr value="${restConnection.setRequestMethod('GET')}"/>
+							<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+							<core:expr value="${restConnection.setDoOutput(true)}"/>
+							
+							<core:choose>
+								<core:when test="${restConnection.getResponseCode() == 200}">
+									<core:if test="${debug_flag != 0}">
+										 <gel:log>Success getting ETC: 200</gel:log>
+									</core:if>
+									<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+								</core:when>
+								<core:otherwise>
+									<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+									<gel:log>Error getting ETC: ${restConnection.getResponseCode()}</gel:log>
+								</core:otherwise>
+							</core:choose>
+							
+							<core:new var="isr" className="java.io.InputStreamReader">
+								<core:arg type="java.io.InputStream" value="${is}"/>
+							</core:new>
+							<core:new var="br" className="java.io.BufferedReader">
+								<core:arg type="java.io.Reader" value="${isr}"/>
+							</core:new>
+							<core:new var="response" className="java.lang.StringBuffer"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+							<core:while test="${nextLine != null}">
+								<core:expr value="${response.append(nextLine)}"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+							</core:while>
+							<core:expr value="${br.close()}"/>
+							
+							<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+							<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+							<core:set var="prjGson1" value="${jsonElement.getAsJsonObject()}"/>
+							
+							<!-- Extraire la valeur ETC -->
+							<core:set var="etcValue" value="0"/>
+							<core:if test="${prjGson1.getAsJsonArray('_results').size() > 0}">
+								<core:set var="etcValue" value="${prjGson1.getAsJsonArray('_results').get(assignment.row_num).getAsJsonObject().get('estimateCurve').getAsJsonObject().get('periodList').getAsJsonArray().get(0).getAsJsonObject().get('periods').getAsJsonArray().get(0).getAsJsonObject().get('value').getAsDouble()}"/>
+								<core:set var="resourceID" value="${prjGson1.getAsJsonArray('_results').get(assignment.row_num).getAsJsonObject().get('resource').get('id').getAsInt()}"/>
+							</core:if>
+							
+							<core:if test="${debug_flag != 0}">
+								<gel:log>ETC value for week ${week.sunday}: ${etcValue}</gel:log>
+								<gel:log >resourceID: ${resourceID}</gel:log>
+							</core:if>
+							
+							<!--I receive a list of Assiment of task from a JSON array, and I need to extract the correct actual value for each corresponding resource from the returned JSON data-->
+							<sql:query dataSource="${connect}" escapeText="false" var="AssigmentQ">
+										<![CDATA[
+											SELECT a.PRID
+											FROM PRASSIGNMENT a
+											JOIN prtask t ON a.PRTASKID = t.PRID
+											WHERE t.PRID = ${task.prid} and a.prresourceid = ${resourceID}::INTEGER
+										]]]]><![CDATA[>
+							</sql:query>
+							
+							<core:choose>
+								<!-- Pour les semaines jusqu'à la semaine actuelle incluse -->
+								<core:when test="${week.week_category == 'current_or_past'}">
+									<core:if test="${etcValue > 0}">
+										<!-- Récupérer la valeur ACTUAL actuelle pour cette semaine  PRJ_BLB_SLICES-->
+										<sql:query dataSource="${connect}" escapeText="false" var="current_actual">
+											<![CDATA[
+												SELECT 
+													COALESCE(SLICE, 0) as current_actual_value
+												FROM 
+													ODF_SL_5129363	SL
+												WHERE 
+													SL.PRJ_OBJECT_ID =${AssigmentQ.rows[0].PRID}
+													AND TO_CHAR(SL.SLICE_DATE, 'YYYY-MM-DD') = '${week.sunday}'
+											]]]]><![CDATA[>
+										</sql:query>
+										
+										<core:set var="currentActualValue" value="0"/>
+										<core:if test="${current_actual.rowCount > 0}">
+											<core:set var="currentActualValue" value="${current_actual.rows[0].current_actual_value}"/>
+										</core:if>
+										
+										<core:if test="${debug_flag != 0}">
+											<gel:log>Current ACTUAL value: ${currentActualValue}</gel:log>
+										</core:if>
+										
+										<!-- Mettre à jour ACTUAL = ACTUAL actuel + ETC -->
+										<core:set var="newActualValue" value="${currentActualValue + etcValue}"/>
+										
+										<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${task.prprojectid}/tasks/${task.prid}/assignments?tsvParams=(periods%3D(p_actual_c,weeks,1,${task.pstart}T00:00:00,fiscal))"/>
+										
+										<core:if test="${debug_flag != 0}">
+											<gel:log>UPDATE ACTUAL URL: ${restResource}</gel:log>
+										</core:if>
+										
+										<core:new var="restUrl" className="java.net.URL">
+											<core:arg type="java.lang.String" value="${restResource}"/>
+										</core:new>
+										<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+										<core:expr value="${restConnection.setRequestProperty('Authorization',JWT_TOKEN)}"/>
+										<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client',API_CLIENT)}"/>
+									<!--	<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+										<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/> -->
+										<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+										<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+										<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+										<core:expr value="${restConnection.setDoOutput(true)}"/>
+										
+										<core:set var="restBody" encode="false">
+											<![CDATA[
+												{
+													"d": [
+														{
+															"p_actual_c": {
+																"workEffortUnit": "days",
+																"pattern": "uniform",
+																"periodList": [
+																	{
+																		"periods": [
+																			{
+																				"start": "${week.sunday}T00:00:00",
+																				"finish": "${week.saturday}T00:00:00",
+																				"value": ${newActualValue}
+																			}
+																		]
+																	}
+																]
+															},
+															"loadingPattern": "1",
+															"_internalId":${AssigmentQ.rows[0].PRID}
+														}
+													]
+												}
+											]]]]><![CDATA[>
+										</core:set>
+										
+										<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+										<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+											<core:arg type="java.lang.String" value="utf-8"/>
+										</core:invoke>
+										<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+										
+										<core:choose>
+											<core:when test="${restConnection.getResponseCode() == 200}">
+												<core:if test="${debug_flag != 0}">
+													<gel:log>Success updating ACTUAL: 200</gel:log>
+												</core:if>
+											</core:when>
+											<core:otherwise>
+												<gel:log>Error updating ACTUAL: ${restConnection.getResponseCode()}</gel:log>
+											</core:otherwise>
+										</core:choose>
+									</core:if>
+									
+									<!-- Mettre ETC à 0 pour cette semaine (passée ou actuelle) -->
+									<!-- <core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${task.prprojectid}/tasks/${task.prid}/assignments?tsvParams=(periods%3D(estimateCurve,weeks,5,2025-08-31T00:00:00,fiscal)),(workEffortUnit%3Ddays)"/> -->
+									<!-- <core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${task.prprojectid}/tasks/${task.prid}/assignments?tsvParams=(periods%3D(estimateCurve,weeks,5,${task.pstart}T00:00:00,fiscal)),(workEffortUnit%3Ddays)"/> -->
+									<!-- 
+				<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${task.prprojectid}/tasks/${task.prid}/assignments?tsvParams=(periods%3D(actualCurve,weeks,5,2025-08-31T00:00:00,fiscal),(estimateCurve,weeks,5,2025-08-31T00:00:00,fiscal),(p_actual_c,weeks,5,2025-08-31T00:00:00,fiscal)),(workEffortUnit%3Ddays)"/> -->
+
+			<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${task.prprojectid}/tasks/${task.prid}/assignments?tsvParams=(periods%3D(estimateCurve,weeks,53,2024-12-29T00:00:00,fiscal))"/>					
+									<core:if test="${debug_flag != 0}">
+										<gel:log>UPDATE ETC to 0 URL: ${restResource}</gel:log>
+									</core:if>
+								<core:invokeStatic className="java.lang.Thread" method="sleep"> 
+										<core:arg type="long" value="10000"/>
+									</core:invokeStatic>
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization',JWT_TOKEN)}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client',API_CLIENT)}"/>
+								<!--	<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>-->
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									
+									<core:set var="restBody" encode="false">
+										<![CDATA[
+											{
+												"d": [
+													{
+														"estimateCurve": {
+															"workEffortUnit": "days",
+															"pattern": "uniform",
+															"periodList": [
+																{
+																	"periods": [
+																		{
+																			"start": "${week.sunday}T00:00:00",
+																			"finish": "${week.saturday}T00:00:00",
+																			"value": "0"
+																		}
+																	]
+																}
+															]
+														},
+														"_internalId":${AssigmentQ.rows[0].PRID}
+													}
+												]
+											}
+										]]]]><![CDATA[>
+									</core:set>
+									<core:if test="${debug_flag != 0}">
+										<gel:log>rest body : ${restBody}</gel:log>
+									</core:if>
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									
+									<core:choose>
+										<core:when test="${restConnection.getResponseCode() == 200}">
+											<core:if test="${debug_flag != 0}">
+												<gel:log>Success setting ETC to 0: 200</gel:log>
+												<gel:log>Processed week ${week.sunday} - ETC moved to ACTUAL: ${etcValue}</gel:log>
+											</core:if>
+										</core:when>
+										<core:otherwise>
+											<gel:log>Error setting ETC to 0: ${restConnection.getResponseCode()}</gel:log>
+										</core:otherwise>
+									</core:choose>
+								</core:when>
+								
+								<!-- Pour les semaines futures -->
+								<core:otherwise>
+									<!-- Mettre ETC à 0 pour les semaines futures -->
+									<core:if test="${etcValue > 0}">
+										<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${task.prprojectid}/tasks/${task.prid}/assignments?tsvParams=(periods%3D(estimateCurve,weeks,1,${task.pstart}T00:00:00,fiscal))"/>
+										
+										<core:if test="${debug_flag != 0}">
+											<gel:log>UPDATE Future ETC to 0 URL: ${restResource}</gel:log>
+										</core:if>
+										
+										<core:new var="restUrl" className="java.net.URL">
+											<core:arg type="java.lang.String" value="${restResource}"/>
+										</core:new>
+										<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+										<core:expr value="${restConnection.setRequestProperty('Authorization',JWT_TOKEN)}"/>
+										<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', API_CLIENT)}"/>
+									<!--<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+										<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/> -->
+										<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+										<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+										<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+										<core:expr value="${restConnection.setDoOutput(true)}"/>
+										
+										<core:set var="restBody" encode="false">
+											<![CDATA[
+												{
+													"d": [
+														{
+															"estimateCurve": {
+																"workEffortUnit": "days",
+																"pattern": "uniform",
+																"periodList": [
+																	{
+																		"periods": [
+																			{
+																				"start": "${week.sunday}T00:00:00",
+																				"finish": "${week.saturday}T00:00:00",
+																				"value": "0"
+																			}
+																		]
+																	}
+																]
+															},
+															"_internalId":${AssigmentQ.rows[0].PRID}
+														}
+													]
+												}
+											]]]]><![CDATA[>
+										</core:set>
+										
+										<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+										<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+											<core:arg type="java.lang.String" value="utf-8"/>
+										</core:invoke>
+										<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+										
+										<core:choose>
+											<core:when test="${restConnection.getResponseCode() == 200}">
+												<core:if test="${debug_flag != 0}">
+													<gel:log>Success setting future ETC to 0: 200</gel:log>
+													<gel:log>Processed future week ${week.sunday} - ETC set to 0</gel:log>
+												</core:if>
+											</core:when>
+											<core:otherwise>
+												<gel:log>Error setting future ETC to 0: ${restConnection.getResponseCode()}</gel:log>
+											</core:otherwise>
+										</core:choose>
+									</core:if>
+								</core:otherwise>
+							</core:choose>
+						</core:forEach>
+					</core:forEach>
+					<core:if test="${debug_flag != 0}">
+						<gel:log>after assignment foreach</gel:log>
+					</core:if>
+					<core:invokeStatic className="java.lang.Thread" method="sleep"> 
+						<core:arg type="long" value="5000"/>
+					</core:invokeStatic> 
+
+					<!-- 7. Modifier le finish de la tâche à la date d'aujourd'hui -->
+					<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/${ObjectCode}/${task.prprojectid}/tasks"/>
+					
+					<core:if test="${debug_flag != 0}">
+						<gel:log>UPDATE Task finish date URL: ${restResource}</gel:log>
+						<gel:log>UPDATE Task to completed:${restResource}</gel:log>
+					</core:if>
+					
+					<core:new var="restUrl" className="java.net.URL">
+						<core:arg type="java.lang.String" value="${restResource}"/>
+					</core:new>
+					<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+					<core:expr value="${restConnection.setRequestProperty('Authorization',JWT_TOKEN)}"/>
+					<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', API_CLIENT)}"/>
+					<!--<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+					<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>-->
+					<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+					<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+					<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+					<core:expr value="${restConnection.setDoOutput(true)}"/>
+					
+					<core:set var="restBody" encode="false">
+						<![CDATA[
+							{
+								"d": [
+									{
+										"status": "2",
+										"finishDate": "${current_week.rows[0].today_date}T00:00:00",
+										"startDate": "${current_week.rows[0].start_date}T00:00:00",
+										"_internalId": ${task.prid}
+									}
+								]
+							}
+						]]]]><![CDATA[>
+					</core:set>
+					<core:if test="${debug_flag != 0}">
+						<gel:log>UPDATE Task finish date URL: ${restResource}</gel:log>
+						<gel:log>Body:${restBody}</gel:log>
+					</core:if>
+					
+					<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+					<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+						<core:arg type="java.lang.String" value="utf-8"/>
+					</core:invoke>
+					<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+					
+					<core:choose>
+						<core:when test="${restConnection.getResponseCode() == 200}">
+							<core:if test="${debug_flag != 0}">
+								<gel:log>Success updating task finish date and status: 200</gel:log>
+								<gel:log>Task ${task.prid} completed with finish date ${current_week.rows[0].today_date}</gel:log>
+							</core:if>
+						</core:when>
+						<core:otherwise>
+							<gel:log>Error updating task finish date and status: ${restConnection.getResponseCode()}</gel:log>
+						</core:otherwise>
+					</core:choose>
+					
+					<core:if test="${debug_flag != 0}">
+						<gel:log>Process completed successfully - Task finalized</gel:log>
+					</core:if>
+				</core:forEach>	
+			</core:catch>
+			<core:if test="${logicserror != null}">
+				<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+			</core:if>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: update actual by pct complete - ALL - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

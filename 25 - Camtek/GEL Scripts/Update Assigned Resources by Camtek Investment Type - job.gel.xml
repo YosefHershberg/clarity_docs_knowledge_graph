@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Update Assigned Resources by Camtek Investment Type - job" code="upd_assig_res_CMM_JOB" version_id="5131155" mode="Active" primary_object="" status="Validated" creator="PPM Proceed Page of 12 Displaying 161 - 180 of 235 235 New Delete //end_content --&gt;" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Update Assigned Resources by Camtek Investment Type - job - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5194619" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+				
+                         
+						
+				
+						
+						<!-- get for each task all assigne resources of sub task and add them to "assigne resource for feature"-->
+						
+							<!--  1: get all subtask-->
+							<sql:query dataSource="${connect}" escapeText="false" var="AssignToUpd">
+								<![CDATA[
+								SELECT sub.prexternalid,
+								   sub.prid,
+								   sub.prprojectid,
+								   sub.prresourceid_list,
+								   sub.value_list,
+								   COALESCE(
+									 CASE 
+									   WHEN sub.prresourceid_list IS NULL OR trim(sub.prresourceid_list) = '' THEN '[]'
+									   ELSE '[' || array_to_string(
+													ARRAY(
+													  SELECT '"' || trim(x) || '"' 
+													  FROM unnest(string_to_array(sub.prresourceid_list, ',')) AS x
+													), 
+													','
+												  ) || ']'
+									 END, 
+									 '[]'
+								   ) AS prresourceid_json
+							FROM (
+								SELECT 
+									t.prexternalid,
+									t.prid,
+									t.prname,
+									t.prprojectid,
+									string_agg(DISTINCT assign.prresourceid::text, ',') AS prresourceid_list,
+									string_agg(DISTINCT lk.value::text, ',') AS value_list
+								FROM prtask t
+								LEFT JOIN prassignment assign 
+									ON t.prid = assign.prtaskid
+								LEFT JOIN odf_multi_valued_lookups lk 
+									ON lk.pk_id = t.prid
+								   AND lk.object = 'task'
+								   AND lk.attribute IN ('ass_res_feature')
+								WHERE t.pristask = 1
+								  AND t.prismilestone = 0
+								  AND t.prprojectid IN (
+									  SELECT DISTINCT inv.id
+									  FROM inv_investments inv
+									  JOIN odf_ca_inv ocp ON ocp.id = inv.id
+									  WHERE inv.is_active = 1
+										AND inv.odf_template = 0
+										AND inv.odf_object_code IN ('project')
+										AND ocp.type_in IN ('3','6','7')
+										AND inv.id NOT IN (SELECT prrecordid FROM prlock)
+								  )
+								GROUP BY t.prexternalid, t.prid, t.prname, t.prprojectid
+							) sub
+							WHERE
+								  (sub.prresourceid_list IS NULL AND sub.value_list IS NOT NULL)
+							   OR (sub.prresourceid_list IS NOT NULL AND sub.value_list IS NULL)
+							   OR (COALESCE(trim(sub.prresourceid_list), '') <> COALESCE(trim(sub.value_list), ''))
+								
+								]]]]><![CDATA[>
+							</sql:query>
+							<core:forEach trim="true" items="${AssignToUpd.rows}" var="task">
+
+								<core:if test="${AssignToUpd.getRowCount() == 0}">
+									<gel:log>no update</gel:log>
+								</core:if>
+								<core:if test="${AssignToUpd.getRowCount() != 0}">
+									<!-- Préparer la liste des resource pour l'API de copie -->
+									<core:set var="taskIds" value=""/>
+									<core:set var="taskIndex" value="0"/>
+									
+									<core:forEach var="taskRow" items="${AssignToUpd.rows}">
+										<core:if test="${taskIndex != 0}">
+											<core:set var="taskIds" value="${taskIds},"/>
+										</core:if>
+										<core:set var="taskIds" value="${taskIds}&quot;${taskRow.prresourceid}&quot;"/>
+										<core:set var="taskIndex" value="${taskIndex + 1}"/>
+									</core:forEach>
+
+									<core:set value="${XOGURL}/ppm/rest/v1/projects/${task.prprojectid}/tasks/${task.prid}" var="restResource"/>
+									
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-rule-engine','ui')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									
+									<core:set var="restBody" encode="false">
+										<![CDATA[
+											{
+												"p_ass_res_feature": ${task.prresourceid_json}
+											}
+										]]]]><![CDATA[>
+										
+									</core:set>
+									<core:if test="${debug_flag != 0}">
+										<gel:log>Body: ${restBody}</gel:log>
+									</core:if>
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									
+									<core:choose>
+										<core:when test="${restConnection.getResponseCode() == 200}">
+											<core:if test="${debug_flag != 0}">
+												<!-- <gel:log>Successfull</gel:log> -->
+											</core:if>
+										</core:when>
+										<core:otherwise>
+											<gel:log level="ERROR">Error : ${restConnection.getResponseCode()}</gel:log>
+										</core:otherwise>
+									</core:choose>
+									<core:if test="${restOs != null}">
+										<core:expr value="${restOs.close()}"/>
+									</core:if>
+								</core:if>
+						</core:forEach>
+						
+					
+			</core:catch>
+			<core:if test="${logicserror != null}">
+				<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+			</core:if>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Update Assigned Resources by Camtek Investment Type - job - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

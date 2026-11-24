@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Update feature properties for task in On Going" code="Update_feature_propertiesV3" version_id="5148181" mode="Active" primary_object="Project" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( ( ( ( Project Moved To On Going = 1 ) and ( ( ( ( ( ( ( Project Feature Status != Project Feature Status [Previous Value] ) or ( Project Commitment Date != Project Commitment Date [Previous Value] ) ) or ( Project SW Version != Project SW Version [Previous Value] ) ) or ( Project Ready for Validation != Project Ready for Validation [Previous Value] ) ) or ( Project Feature Initiator != Project Feature Initiator [Previous Value] ) ) or ( Project Project Initiator != Project Project Initiator [Previous Value] ) ) or ( Project Project Priority != Project Project Priority [Previous Value] ) ) ) or ( Project Customer != Project Customer [Previous Value] ) ) or ( Project Project Name != Project Project Name [Previous Value] ) ) or ( ( Project Parent != Project Parent [Previous Value] ) and ( Project Camtek Investment Type = 'Feature' ) ) ) or ( Project SW Version != Project SW Version [Previous Value] ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( ( ( ( Project Moved To On Going = 1 ) and ( ( ( ( ( ( ( Project Feature Status != Project Feature Status [Previous Value] ) or ( Project Commitment Date != Project Commitment Date [Previous Value] ) ) or ( Project SW Version != Project SW Version [Previous Value] ) ) or ( Project Ready for Validation != Project Ready for Validation [Previous Value] ) ) or ( Project Feature Initiator != Project Feature Initiator [Previous Value] ) ) or ( Project Project Initiator != Project Project Initiator [Previous Value] ) ) or ( Project Project Priority != Project Project Priority [Previous Value] ) ) ) or ( Project Customer != Project Customer [Previous Value] ) ) or ( Project Project Name != Project Project Name [Previous Value] ) ) or ( ( Project Parent != Project Parent [Previous Value] ) and ( Project Camtek Investment Type = 'Feature' ) ) ) or ( Project SW Version != Project SW Version [Previous Value] ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisProject Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Update feature properties for task in On Going - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5214654" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+	
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="projectFrom">
+								<![CDATA[	
+								SELECT 
+								cp.tfs_num,
+								 REGEXP_REPLACE(i.name, '[\n\r\t\"\\]', '', 'g') AS parentTask,
+								 TO_CHAR(cp.commitment_date, 'yyyy-MM-ddT00:00:00') AS Schedule_Start_Date,
+								cp.cmtk_feature_status,
+								cp.sw_version,
+								cp.project_priority,
+								cp.orig_tfs,
+								case when (select r.user_id
+								from  srm_resources r,
+								cmn_sec_users u,
+								cmn_lookups s
+								where  u.id = r.user_id
+								 AND s.lookup_code IN ('ACTIVE','LOCK')
+								AND     r.IS_HIDDEN = 0
+								AND     u.user_status_id = s.id
+								AND     u.IS_HIDDEN = 0
+								AND     s.lookup_type='SEC_USER_STATUS'
+								AND r.user_id = cp.feat_init) is null then null else cp.feat_init end as feat_init,
+								customer_camtek,
+								case when cp.valid_ready =1 then true 
+								else false end as valid_ready_,
+								case when cp.cust_ready =1 then true
+								else false end as cust_ready_,
+								i.parent_id,
+								cp.project_source
+								FROM odf_ca_project cp
+								JOIN inv_investments i ON i.id = cp.id
+								where i.id=${gel_objectInstanceId}
+										
+								]]]]><![CDATA[>
+		</sql:query>
+		
+		<sql:query dataSource="${connect}" escapeText="false" var="assigned_group">
+								<![CDATA[
+			                       SELECT 
+								  CASE 
+									WHEN COUNT(*) = 0 THEN NULL
+									ELSE '[' || string_agg('"' || value || '"', ', ') || ']'
+								  END AS value_array
+								FROM ODF_MULTI_VALUED_LOOKUPS
+								WHERE attribute = 'assigned_group'
+								  AND object = 'project'
+								  AND pk_id = ${gel_objectInstanceId}
+								]]]]><![CDATA[>
+		</sql:query>
+
+
+
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="tasksUpdate">
+								<![CDATA[	
+								select t.prid,t.prprojectid ,t.pristask,t.prname
+								from prtask t join odf_ca_task ot on ot.id=t.prid 
+								where ot.feat_int = (
+								select cp.id from odf_ca_project cp where   cp.id=${gel_objectInstanceId})
+								
+								]]]]><![CDATA[>
+		</sql:query>
+		<core:forEach var="rowQ" items="${tasksUpdate.rows}" indexVar="index">
+				<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${rowQ.prprojectid}/tasks/${rowQ.prid}"/>
+				<gel:log>${restResource}</gel:log>
+				<core:new var="restUrl" className="java.net.URL">
+					<core:arg type="java.lang.String" value="${restResource}"/>
+				</core:new>
+				<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+				<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+				<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+				<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+				<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+				<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+				<core:expr value="${restConnection.setDoOutput(true)}"/>
+				<core:set var="restBody" encode="false">
+				
+							<core:if test="${rowQ.pristask == 0 }">
+										<gel:log>pristask 1: ${rowQ.pristask}</gel:log>
+							<![CDATA[
+									{
+										"name":"${projectFrom.rows[0].parentTask}"
+							]]]]><![CDATA[>
+							</core:if>
+							<core:if test="${rowQ.pristask == 1 }">
+									<gel:log>pristask 0 : ${rowQ.pristask}</gel:log>
+							<![CDATA[
+									{
+										"name":"${rowQ.prname}"
+							]]]]><![CDATA[>
+							</core:if>
+							
+							<![CDATA[
+									,"p_valid_ready1":"${projectFrom.rows[0].valid_ready_}"
+                                                                        ,"p_cust_ready1":${projectFrom.rows[0].cust_ready_}
+							]]]]><![CDATA[> 
+							<core:if test="${(projectFrom.rows[0].feat_init != '' and  projectFrom.rows[0].feat_init != NULL)  }">
+							
+							<gel:log>feat_init not null : ${projectFrom.rows[0].feat_init}</gel:log>
+									<![CDATA[
+									
+									,"p_feat_init1":"${projectFrom.rows[0].feat_init}"
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].feat_init == '' or  projectFrom.rows[0].feat_init == NULL )}">
+							
+							<gel:log>feat_init  null : ${projectFrom.rows[0].feat_init}</gel:log>
+									<![CDATA[
+									
+									,"p_feat_init1": null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							
+							<core:if test="${(projectFrom.rows[0].sw_version!= '' and  projectFrom.rows[0].sw_version!= NULL)  }">
+							
+							<gel:log>sw_version not null : ${projectFrom.rows[0].sw_version}</gel:log>
+									<![CDATA[
+									
+									,"p_SW_version":"${projectFrom.rows[0].sw_version}"	
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].sw_version == '' or  projectFrom.rows[0].sw_version == NULL )}">
+							
+							<gel:log>sw_version  null : ${projectFrom.rows[0].sw_version}</gel:log>
+									<![CDATA[
+									
+									,"p_SW_version": null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].project_priority!= '' and  projectFrom.rows[0].project_priority!= NULL)}">
+							
+							<gel:log>project_priority not null : ${projectFrom.rows[0].project_priority}</gel:log>
+									<![CDATA[
+									
+									,"p_Feature_priority":"${projectFrom.rows[0].project_priority}" 
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].project_priority == '' or  projectFrom.rows[0].project_priority == NULL) }">
+								<gel:log>project_priority  null : ${projectFrom.rows[0].project_priority}</gel:log>
+							
+									<![CDATA[
+									
+									,"p_Feature_priority":null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].Schedule_Start_Date!= '' and  projectFrom.rows[0].Schedule_Start_Date!= NULL) }">
+							
+										<gel:log>Schedule_Start_Date not  null : ${projectFrom.rows[0].Schedule_Start_Date}</gel:log>
+									<![CDATA[
+									
+									,"p_commitment_date":"${projectFrom.rows[0].Schedule_Start_Date}"           
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].Schedule_Start_Date == '' or  projectFrom.rows[0].Schedule_Start_Date == NULL) }">
+							
+							<gel:log>Schedule_Start_Date  null : ${projectFrom.rows[0].Schedule_Start_Date}</gel:log>
+									<![CDATA[
+									
+									,"p_commitment_date":""
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].cmtk_feature_status!= '' and  projectFrom.rows[0].cmtk_feature_status!= NULL) }">
+							
+														<gel:log>cmtk_feature_status not  null : ${projectFrom.rows[0].cmtk_feature_status}</gel:log>
+									<![CDATA[
+									
+									,"p_parent_Feat_stat":"${projectFrom.rows[0].cmtk_feature_status}"   
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].cmtk_feature_status == '' or  projectFrom.rows[0].cmtk_feature_status == NULL) }">
+							
+								<gel:log>cmtk_feature_status   null : ${projectFrom.rows[0].cmtk_feature_status}</gel:log>
+									<![CDATA[
+									
+									,"p_parent_Feat_stat":null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+					
+							<core:if test="${(projectFrom.rows[0].orig_tfs == '' or  projectFrom.rows[0].orig_tfs == NULL) }">
+									<![CDATA[
+									
+									,"p_orig_tfstask":""
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].orig_tfs != '' and  projectFrom.rows[0].orig_tfs != NULL)}">
+									<![CDATA[
+									
+									,"p_orig_tfstask":"${projectFrom.rows[0].orig_tfs}"
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].customer_camtek != '' and  projectFrom.rows[0].customer_camtek != NULL)}">
+									<![CDATA[
+									
+									,"p_Customer_camtek":"${projectFrom.rows[0].customer_camtek}"
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${projectFrom.rows[0].parent_id != '' and  projectFrom.rows[0].parent_id != NULL }">
+									<![CDATA[
+									
+									,"p_parenTest_":"${projectFrom.rows[0].parent_id}"
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].parent_id == '' or  projectFrom.rows[0].parent_id == NULL) }">
+									<![CDATA[
+									
+									,"p_parenTest_":null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${projectFrom.rows[0].project_source != '' and  projectFrom.rows[0].project_source != NULL }">
+									<![CDATA[
+									
+									,"p_project_source":"${projectFrom.rows[0].project_source}"
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<core:if test="${(projectFrom.rows[0].project_source == '' or  projectFrom.rows[0].project_source == NULL) }">
+									<![CDATA[
+									
+									,"p_project_source":null
+									]]]]><![CDATA[> 
+							</core:if>
+							
+							<![CDATA[
+								 }
+							]]]]><![CDATA[>
+				</core:set>
+					
+			
+				<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+				<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+					<core:arg type="java.lang.String" value="utf-8"/>
+				</core:invoke>
+				<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+				<core:choose>
+					<core:when test="${restConnection.getResponseCode() == 200}">
+						<gel:log >success : 200 </gel:log>
+						<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+					</core:when>
+					<core:otherwise>
+						<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+						<gel:log >${restConnection.getResponseCode()}</gel:log>
+						<gel:log >${restConnection.getErrorStream()}</gel:log>
+						<gel:log >NOT success </gel:log>
+					</core:otherwise>
+				</core:choose>
+				<core:new var="isr" className="java.io.InputStreamReader">
+					<core:arg type="java.io.InputStream" value="${is}"/>
+				</core:new>
+				<core:new var="br" className="java.io.BufferedReader">
+					<core:arg type="java.io.Reader" value="${isr}"/>
+				</core:new>
+				<core:new var="response" className="java.lang.StringBuffer"/>
+				<core:set var="nextLine" value="${br.readLine()}"/>
+				<core:while test="${nextLine != null}">
+					<core:expr value="${response.append(nextLine)}"/>
+					<core:set var="nextLine" value="${br.readLine()}"/>
+				</core:while>
+				<core:expr value="${br.close()}"/>
+				<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+				<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+				<core:set var="prjGsonPut" value="${jsonElement.getAsJsonObject()}"/>
+				<gel:log level="INFO">Put data:${prjGsonPut}</gel:log>
+				<!-- end PUT api -->
+		</core:forEach>
+
+
+
+	
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Update feature properties for task in On Going - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

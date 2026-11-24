@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Mail to manager project Delivery Finish date" code="mail_to_managerProject" version_id="5128151" mode="Active" primary_object="Project" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( Project Camtek Investment Type = 'Project' ) and ( Project Delivery Finish Date &gt; Project Delivery Finish Date [Previous Value] ) ) and ( Project Active = 1 ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( Project Camtek Investment Type = 'Project' ) and ( Project Delivery Finish Date &gt; Project Delivery Finish Date [Previous Value] ) ) and ( Project Active = 1 ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisProject Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Mail to manager project Delivery Finish date - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5191613" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script
+        xmlns:core="jelly:core"
+        xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
+        xmlns:mail="jelly:email"
+        xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary"
+        xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/"
+        xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+        xmlns:sql="jelly:sql"
+        xmlns:util="jelly:util"
+        xmlns:xog="http://www.niku.com/xog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <core:catch var="errorVar">
+        <gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+    <core:choose>
+        <core:when test="${errorVar != null}">
+            <gel:log level="ERROR">Database connection failed!</gel:log>
+        </core:when>
+        <core:otherwise>
+            <!-- Get System Mail Server Information -->
+            <gel:parse file="../config/properties.xml" var="properties"/>
+            <gel:set asString="true" select="$properties//mailServer/@host" var="v_mail_host"/>
+            <gel:set asString="true" select="$properties//mailServer/@defaultSenderAddress" var="v_mail_from"/>
+            <util:tokenize delim="/" var="entryUrl">
+                <gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+            </util:tokenize>
+            <core:set value="http://${entryUrl[1]}" var="appservername"/>
+            <gel:log>appservername: ${appservername} v_mail_host: ${v_mail_host} v_mail_from: ${v_mail_from}</gel:log>
+            <gel:parameter default="user@mail.com" var="to_mail"/>
+            <core:catch var="logicserror">
+         
+				
+				
+				
+				
+				<!-- Found manager -->
+				         <sql:query dataSource="${connect}" escapeText="false" var="resource_details">
+						<![CDATA[
+								SELECT DISTINCT i.MANAGER_ID, r.email, concat(r.last_name,' ', r.first_name) as FULL_NAME,
+								i.name,i.code,
+								 TO_CHAR(cp.commitment_date, 'YYYY-MM-DD') AS commitment_date,
+									TO_CHAR(cp.delivery_finish_date, 'DD-MM-YYYY') AS delivery_finish_date
+								FROM  INV_INVESTMENTS i 
+									join odf_ca_project cp on cp.id=i.id
+									join SRM_RESOURCES r on r.user_id = i.MANAGER_ID
+									WHERE  i.id =  ${gel_objectInstanceId}
+						 ]]]]><![CDATA[>
+              
+						</sql:query>
+				
+            </core:catch>
+            <core:choose>
+                <core:when test="${logicserror != null}">
+                    <gel:log level="WARN">Error in process: ${logicserror}</gel:log>
+                </core:when>
+                <core:otherwise>
+                    <core:if test="${resource_details.getRowCount() == 0}">
+                        <gel:log level="warn">WARNING: No Releavant Resources Was Found</gel:log>
+                    </core:if>
+					
+			
+						<core:if test="${resource_details.getRowCount() != 0 }">
+							   <gel:email from="username@mailserver.com"  subject="Delivery Finish date Update – Project ${resource_details.rows[0].name}" to="${resource_details.rows[0].EMAIL}">  
+									<![CDATA[
+									
+									<table  style="border: 2px solid black; padding: 2%; display: inline-block; overflow: hidden; width: 100%;" >
+										<p ><strong>  Dear ${resource_details.rows[0].FULL_NAME}</strong><br><br></p>
+										<p>Please note that the Delivery Date has been updated for project ${resource_details.rows[0].name} (${resource_details.rows[0].code}).</p>    
+										<p> Updated Delivery Date: ${resource_details.rows[0].delivery_finish_date}</p>
+										<p><strong><br></strong></p>
+										<p><em>This is an automated email. Please do not reply to this email.</em></p>
+										</table> 
+									]]]]><![CDATA[>
+								</gel:email>
+				
+						</core:if>
+			
+                </core:otherwise>
+            </core:choose>
+        </core:otherwise>
+    </core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Mail to manager project Delivery Finish date - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="PM Balance object resource" code="PM_Balance_object_resource" version_id="5092107" mode="Active" primary_object="Project" status="Validated" creator="Maya Dagan" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( ( Project Project Balance != Project Project Balance [Previous Value] ) or ( Project Manager != Project Manager [Previous Value] ) ) and ( Project Active = 1 ) ) and ( Project Template != 1 ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( ( Project Project Balance != Project Project Balance [Previous Value] ) or ( Project Manager != Project Manager [Previous Value] ) ) and ( Project Active = 1 ) ) and ( Project Template != 1 ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisProject Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: PM Balance object resource - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5155570" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="projectDate">
+								<![CDATA[
+									SELECT S.ID, SUM(P.project_balance) AS RESULT
+									FROM INV_INVESTMENTS INV JOIN odf_ca_project P ON INV.ID=P.ID
+									JOIN SRM_RESOURCES  S ON S.USER_ID = INV.MANAGER_ID
+									WHERE 
+									INV.MANAGER_ID IN 
+									(SELECT i.MANAGER_ID
+									FROM  INV_INVESTMENTS i  
+									WHERE i.IS_ACTIVE=1 AND i.ODF_OBJECT_cODE='project' and i.odf_template !=1 AND 
+									I.ID = ${gel_objectInstanceId} )
+									AND INV.IS_ACTIVE=1 AND INV.ODF_OBJECT_cODE='project' and INV.odf_template !=1  
+									AND P.project_balance IS NOT NULL and p.camtek_proj_stat in ('Termination','APPROVED','initiated')
+									
+									GROUP BY  S.ID
+							]]]]><![CDATA[>
+				</sql:query>
+
+		<core:if test="${projectDate.getRowCount() != 0 }">
+		
+		
+
+		
+		
+					<gel:log>MANAGER ID(is user id)- is resource id namber : ${projectDate.rows[0].ID}</gel:log>
+					<gel:log>RESULT (sum (project_balance)): ${projectDate.rows[0].RESULT}</gel:log>
+						
+		
+				
+				<!--rest api : PUT project : insert id created of tfs in clarity in project -->
+						<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/resources"/>
+						<gel:log>${restResource}</gel:log>
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+						<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+						<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+						<core:expr value="${restConnection.setDoOutput(true)}"/>
+						<core:set var="restBody" encode="false">
+							<![CDATA[
+								{
+								  "d": [
+									{
+									  "p_pm_balance": ${projectDate.rows[0].RESULT},
+									  "_internalId": ${projectDate.rows[0].ID}
+									}
+								  ]
+								}
+								
+							]]]]><![CDATA[>
+						</core:set>
+						<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+						<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+							<core:arg type="java.lang.String" value="utf-8"/>
+						</core:invoke>
+						<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+						<core:choose>
+							<core:when test="${restConnection.getResponseCode() == 200}">
+								<gel:log >success : 200 </gel:log>
+								<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+							</core:when>
+							<core:otherwise>
+								<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+								<gel:log >${restConnection.getResponseCode()}</gel:log>
+								<gel:log >${restConnection.getErrorStream()}</gel:log>
+								<gel:log >NOT success </gel:log>
+							</core:otherwise>
+						</core:choose>
+						<core:new var="isr" className="java.io.InputStreamReader">
+							<core:arg type="java.io.InputStream" value="${is}"/>
+						</core:new>
+						<core:new var="br" className="java.io.BufferedReader">
+							<core:arg type="java.io.Reader" value="${isr}"/>
+						</core:new>
+						<core:new var="response" className="java.lang.StringBuffer"/>
+						<core:set var="nextLine" value="${br.readLine()}"/>
+						<core:while test="${nextLine != null}">
+							<core:expr value="${response.append(nextLine)}"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+						</core:while>
+						<core:expr value="${br.close()}"/>
+						<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+						<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+						<core:set var="prjGsonPutProject" value="${jsonElement.getAsJsonObject()}"/>
+						<gel:log level="INFO">result json:${prjGsonPutProject}</gel:log>
+						<!-- end PUT api -->
+
+			</core:if>
+			
+			
+			
+		
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: PM Balance object resource - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

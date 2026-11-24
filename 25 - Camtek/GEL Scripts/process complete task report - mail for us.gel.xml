@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="process complete task report - mail for us" code="process_complete_task_report" version_id="5131157" mode="Active" primary_object="Task" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( Task % Complete = 0 ) and ( Task % Complete [Previous Value] = 1 ) ) or ( ( ( ( ( ( Task % Complete = 0.99 ) and ( Task % Complete != Task % Complete [Previous Value] ) ) and ( Task Phase Milestone = null ) ) and ( ( Task Phase Milestone != 'Development Phase End' ) and ( Task Phase Milestone != 'Validation Phase End' ) ) ) and ( Task TFS Number != '' ) ) and ( Task TFS Number != null ) ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( Task % Complete = 0 ) and ( Task % Complete [Previous Value] = 1 ) ) or ( ( ( ( ( ( Task % Complete = 0.99 ) and ( Task % Complete != Task % Complete [Previous Value] ) ) and ( Task Phase Milestone = null ) ) and ( ( Task Phase Milestone != 'Development Phase End' ) and ( Task Phase Milestone != 'Validation Phase End' ) ) ) and ( Task TFS Number != '' ) ) and ( Task TFS Number != null ) ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisTask Task System Partition only project Project System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: process complete task report - mail for us - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description Send email Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5194621" name="Send email" type="stepCustomAction">
+        <page_text>Action Name Action ID email Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<!-- Get System Mail Server Information -->
+			<gel:parse file="../config/properties.xml" var="properties"/>
+			<gel:set asString="true" select="$properties//mailServer/@host" var="v_mail_host"/>
+			<gel:set asString="true" select="$properties//mailServer/@defaultSenderAddress" var="v_mail_from"/>
+			<util:tokenize delim="/" var="entryUrl">
+				<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+			</util:tokenize>
+			<core:set value="${entryUrl[1]}" var="appservername"/>
+			<gel:log>appservername: ${appservername} v_mail_host: ${v_mail_host} v_mail_from: ${v_mail_from}</gel:log>
+			<core:catch var="logicserror">
+				<core:set value="${entryUrl[1]}" var="appservername"/>
+				<gel:parameter var="debug" default="0"/>
+				<gel:log level="info" message="debug mode: ${debug}"/>
+				<core:set value="https://${appservername}/niku/nu" var="url_clarity"/>
+				<gel:log level="info" message="env url: ${url_clarity}"/>
+				
+				<!-- group code for emails -->
+				<!-- <core:set value="proceed2" var="g_code"/> -->
+				<!-- <gel:log level="info" message="group_code: ${g_code}"/> -->
+				<sql:query dataSource="${connect}" escapeText="false" var="table">
+				<![CDATA[
+					select i.name, i.code, t.prexternalid , t.prname, t.last_updated_date - INTERVAL '7 hours' as last_updated_date, (select full_name from SRM_RESOURCES where user_id = t.last_updated_by) as last_updated_by,
+                    CAST(ROUND(t.prpctcomplete * 100) AS INT) AS compl,
+					t.prismilestone,ot.tfs_tasknum,ot.admin_tfs as  AdminTFSmonitoring,oi.flegtfs as flegTaskTfs,ot.delete_task as TFSActiveNonActive,
+					oi.move_yn as MovedToOnGoing
+					from prtask t 
+					join odf_ca_task ot on t.prid = ot.id
+					join inv_investments i 
+					join odf_ca_inv oi on i.id = oi.id
+					on i.id = t.prprojectid 
+					where i.is_active=1
+					and t.prid = ${gel_objectInstanceId} and t.last_updated_by =1
+					and t.prIsMilestone != 1
+		
+				
+				
+
+				]]]]><![CDATA[></sql:query>
+			
+				<gel:log level="info"> found: ${table.getRowCount()} rows in query. 
+				</gel:log>
+			</core:catch>
+			<core:choose>
+				<core:when test="${logicserror != null}">
+					<gel:log level="WARN">Error in process: ${logicserror}</gel:log>
+				</core:when>
+				<core:otherwise>
+					<core:if test="${table.getRowCount() > 0 and debug == 0 }">
+					
+						<gel:log level="WARN">in in </gel:log>
+						<gel:email from="camtek@proceed.co.il" fromName="מערכת קמטק" subject="עדכון שגוי של אחוז השלמה - ${table.rows[0].compl} " to="mayad@proceed.co.il;YaaraD@proceed.co.il;MayC@proceed.co.il;AmitS@proceed.co.il">
+							<![CDATA[
+									<html>
+									<head>                                                                                      
+									<meta http-equiv="content-type" content="text/html; charset=windows-1255" />
+									<style>
+										th, td {
+														border: 1px solid black;
+														border-radius: 10px;
+														padding-top: 5px;
+														padding-bottom: 5px;
+														padding-left: 30px;
+														padding-right: 5px;
+										}
+										th{
+														background-color: #ffb347;
+										}
+										strong{
+											text-align:center;
+										}
+										.notes li{
+											font-size: 11px;
+										}
+									</style>                                                                                                                                
+									</head>
+									<body dir=rtl>
+									<h1 align="center" style = "font-family:Calibri; font-size = 6px;">
+										 התהליכים הבאים, דורשים את תשומת ליבך
+									</h1>
+
+									<BR>
+									<table style="font-family:Calibri; font-size = 2px;">
+										<tr>
+														<th>Project name</th>
+														<th>Project code</th>
+														<th>Task name</th>
+														<th>Task code </th>
+														<th>Update date</th>
+														<th>Update by</th>
+                                                        <th>Complete</th>
+														<th>Milestone</th>
+														<th>TFS number</th>
+														<th>Admin TFS monitoring</th>
+														<th>fleg Task Tfs</th>
+														<th>TFS Active Non Active</th>
+														<th>Moved To On Going</th>
+                                                     
+														
+														
+														
+													
+										</tr>]]]]><![CDATA[>
+										<core:forEach items="${table.rows}" trim="false" var="t_row">                    
+											<![CDATA[<tr>
+															<td>${t_row.name}</td>
+															<td>${t_row.code}</td>
+															<td>${t_row.prname}</td>
+															<td>${t_row.prexternalid}</td>
+															<td>${t_row.last_updated_date}</td>
+															<td>${t_row.last_updated_by}</td>
+                                                            <td>${t_row.compl}</td>
+															<td>${t_row.prismilestone}</td>
+															<td>${t_row.tfs_tasknum}</td>
+															<td>${t_row.AdminTFSmonitoring}</td>
+															<td>${t_row.flegTaskTfs}</td>
+															<td>${t_row.TFSActiveNonActive}</td>
+                                                            <td>${t_row.MovedToOnGoing}</td>
+
+											</tr>]]]]><![CDATA[>
+										</core:forEach>
+										<core:if test="${table.getRowCount() == 0 }">
+											<![CDATA[
+											<tr>
+												<td colspan=5>ריק</td>
+											</tr>]]]]><![CDATA[>
+										</core:if>
+									<![CDATA[</table>
+									<br />
+									<strong>זהו מייל אוטומטי הנשלח ע"י תהליך לבקרת תהליכים, אין להשיב למייל זה</strong>
+									<ul class="notes">
+										<li>המידע אודות הסביבה - ${appservername}</li>
+										
+									</ul>
+								</body></html>
+						]]]]><![CDATA[></gel:email>
+					 </core:if> 
+				
+				</core:otherwise>
+			</core:choose>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: process complete task report - mail for us - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

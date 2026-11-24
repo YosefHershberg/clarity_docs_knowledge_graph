@@ -74,9 +74,9 @@ All attribute IDs and lookup values below were read from the **dev** environment
 | Last Autoschedule Run Date | `last_auto_run` | date | |
 | Total Original ETC | `total_original_etc` | number | |
 | Reopen | `reopen` | boolean | |
-| Population of the Validation - AI | `population_of_va` | string | action-item text |
+| [[Population of the Validation - AI]] | `population_of_va` | string | action-item text |
 | Camtek Status | `camtek_proj_stat` | lookup PROJ_STAT | regular-project status |
-| Project Type / Project Scale | `project_type` / `project_scale` | lookups | drive blueprint (*Update Blueprint by Project Type*) |
+| Project Type / Project Scale | `project_type` / `project_scale` | lookups | drive blueprint ([[Update Blueprint by Project Type]]) |
 | Success at first time, On Tool, Not On Tool Reason, No V.R Reason, Validation Report | `succ_first`, `on_tool`, `not_tool`, `valid_rep_reas`, `validation_rep` | misc | |
 | Test / temp attributes (Hebrew names) | `temp_feature`, `aaaf`, `tfs_temp`, `delha`, `ffffggg`, `bool_test`, `test_resources`, `test_projec_this_nul` | — | migration leftovers, ignore |
 
@@ -127,7 +127,7 @@ Other Project custom attributes in dev (not feature-flow): Rally/integration (`o
 |---|---|---|---|
 | **Features** | `features` | `custFeaturess` | custom **investment** object holding the 64 task templates; nav item "Features"; view *(Copy) תצוגת הקמת תבניות*; columns Clarity Feature ID, Feature Name, SW version for process, System/Application/Support Validation On Private Branch, Camtek Investment Type, Feature Type |
 | **Commitment Date** | `commitment_date` | `custCommitmentDates` | 6 instances named 1–6 (ids 1731–1736); spec: each has start, finish and `comm_date`; used to route hammocks and as a dynamic lookup |
-| Feature Backlog | `backlog` | `custBacklogs` | backlog items (processes *Feature Backlog*, *Feature Backlog new*) |
+| [[Feature Backlog]] | `backlog` | `custBacklogs` | backlog items (processes [[Feature Backlog]], [[Feature Backlog new]]) |
 | Customers | `customers` | `custCustomerss` | customer master |
 | Products | `products_camtek` | `custProductsCamteks` | product master, drives Product Owner |
 | On Leave | `on_leave` | `custOnLeaves` | resource absences; tasks named/completed by jobs |

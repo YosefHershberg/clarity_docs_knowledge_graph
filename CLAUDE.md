@@ -38,7 +38,7 @@ The vault uses **numbered folders** (`01` - `22`) sorted by learning priority. E
 | `22 - Release Info/`             | Release notes, compatibility, accessibility                           | Admin            |
 | `23 - Source Documentation/`     | Raw PDF extraction (NOT for retrieval — development reference only)   | Internal         |
 | `24 - Database Schema/`          | Per-table notes, ERD subject-area MOCs, FK graph, SQL joining recipes | Developer (SQL)  |
-| `25 - Camtek/`                   | CLIENT config: Camtek feature management, On Going hammocks, TFS sync  | Consultant (Camtek) |
+| `25 - Camtek/`                   | CLIENT config: Camtek feature management; `Processes/` = one note per dev process, `GEL Scripts/` = raw export, On Going hammocks, TFS sync  | Consultant (Camtek) |
 | `Tags and Concepts/`             | Cross-cutting concept notes (Canvas, OBS, etc.)                       | Everyone         |
 
 ## How to Navigate
@@ -79,7 +79,7 @@ Notes use these tag prefixes:
 
 ### Retrieval Scope
 - **ONLY retrieve from folders `01` through `22`, `24 - Database Schema/`, `25 - Camtek/`, and `Tags and Concepts/`** — these are curated, canonical notes.
-- **`25 - Camtek/` is client-specific, not product documentation.** Retrieve from it only when the question is about Camtek (keywords: Camtek, קמטק, feature / פיצ'ר, On Going, hammock / ערסל, TFS / Azure DevOps / Falcon, `type_in`, `cmtk_feature_status`, `feat_int`, Move Gant to On Going). Start at `[[_MOC Camtek]]`; for anything on the On Going master projects read `[[On Going Feature Project]]`. Facts there are tagged **spec** (from the Hebrew design doc) or **dev** (verified in the dev environment); when they conflict, dev wins. Never write the Azure DevOps token that appears in the spec into any note.
+- **`25 - Camtek/` is client-specific, not product documentation.** Retrieve from it only when the question is about Camtek (keywords: Camtek, קמטק, feature / פיצ'ר, On Going, hammock / ערסל, TFS / Azure DevOps / Falcon, `type_in`, `cmtk_feature_status`, `feat_int`, Move Gant to On Going, any Camtek process or job name, trigger / טריגר, GEL script of a Camtek process). Start at `[[_MOC Camtek]]` — its retrieval-guide table routes each question type; full workflow in **"When the user asks about Camtek"** below. Facts there are tagged **spec** (from the Hebrew design doc) or **dev** (verified in the dev environment); when they conflict, dev wins. Never write the Azure DevOps token that appears in the spec into any note, and never un-redact `***REDACTED***` values.
 - **NEVER retrieve from `23 - Source Documentation/`** — this folder contains raw PDF extractions used only for building the knowledge graph. It is not optimized for retrieval and will waste tokens.
 - Notes with `canonical: true` in frontmatter are the authoritative source. If a curated note and a source doc cover the same topic, always prefer the curated note.
 
@@ -99,6 +99,22 @@ Workflow:
 The 16.4.1 dump (569 tables) underpins column-level details; the 33 ERDs (built for 15.6 / ccppmod156) supply the relationship graph. The curated KB (`Curated/`) is the SoT for architecture, gotchas, and idiomatic queries. Most CMN_*, ODF_*, and BPM_* tables appear only as stub notes — they exist in production but column-level metadata is not in the dump. See `[[Version Notes]]` for the 16.1.1→16.4.1 delta (43 added, 12 removed) and the stale-rename map.
 
 Common name-drift between the curated KB and the actual 16.4.1 schema is documented in `[[Where Is The Truth]]` (e.g. `PRTEAMID` → `TEAM_ID`, `PROUTLINELEVEL` → `PRWBSLEVEL`, `PRJ_SLICE_REQUESTS` → [[PRJ_BLB_SLICEREQUESTS]], `INV_OTHER_WORK` → [[INV_OTHERS]], `FIN_TRANSACTIONS` → [[FIN_TXNS]], `SRM_ACTIONITEMS` → [[CAL_ACTION_ITEMS]]).
+
+### When the user asks about Camtek
+`25 - Camtek/` has three layers. Use the cheapest one that answers the question:
+
+| Layer | Path | Use for | Size |
+|---|---|---|---|
+| Hand-written concept notes | `25 - Camtek/*.md` — `_MOC Camtek`, `Trigger Map`, `On Going Feature Project`, `Feature Lifecycle`, `TFS Integration`, `Camtek Data Model`, `Process and Job Catalog` | architecture, flows, "why", spec-vs-dev | small |
+| Generated indexes + one note per process | `Attribute Trigger Index.md`, `GEL Script Index.md`, `Processes/<process name>.md` (158) | "what does process X do", "what starts it", "who writes attribute Y" | ≤ 11 KB each |
+| Raw dev export | `GEL Scripts/<process name>.gel.xml`, `GEL Scripts/_Scheduled Jobs.xml` | exact GEL code, SQL, REST bodies, step post-conditions | large — read only the needed part |
+
+Workflow:
+1. **A named process or job** → Grep its name (or process code) in `25 - Camtek/Processes/` and read that note. The note gives the verbatim start condition, schedule, PRD stage, *Can be started by*, *Can start*, silent SQL writes, and per-action summaries. Open the matching `GEL Scripts/*.gel.xml` (same base name) only when the user needs the code or the summary is in doubt.
+2. **An attribute or a "what happens when … changes / why did … (not) fire"** → search the attribute id in `[[Attribute Trigger Index]]`, then read `[[Trigger Map]]` (gate flags `admin_tfs` / `flegtfs` / `move_yn`, the REST-vs-SQL rule, the main chains). Labels ↔ ids are in `[[Camtek Data Model]]`.
+3. **Cross-process search** → Grep the frontmatter of `25 - Camtek/Processes/*.md`. Each field is on one line: `watches:`, `writes_events:`, `writes_sql:`, `trigger:` (auto-start/job/on-demand), `start_event:`, `schedule:`, `prd_stage:` (A–F), `mode:`, `primary_object:`. Example: `writes_events:.*cmtk_feature_status`.
+4. Trust levels: start conditions, schedules, modes and file paths are exact (dev, 2026-11-24). *Can be started by* / *Can start* are computed candidates: they match attributes only and ignore the rest of the condition. *What it does* / *Issues* were written by AI agents. Say so when an answer depends on them, and verify in the XML for anything consequential.
+5. Times: job cron is stored about 9 h ahead of Camtek local time. Quote both (see `[[Trigger Map#6. Schedules]]`).
 
 ### When the user asks about calling the REST API from a GEL script (or process / custom action)
 

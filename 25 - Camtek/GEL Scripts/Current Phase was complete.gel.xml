@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Current Phase was complete" code="Current_Phase_was_complete" version_id="5073078" mode="Active" primary_object="Task" status="Validated" creator="PPM Administrator" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="update" singleton="true">
+    <condition>( ( ( ( ( Task % Complete &lt; 1 ) and ( Task % Complete != Task % Complete [Previous Value] ) ) and ( Task Is Task = 1 ) ) and ( Task % Complete [Previous Value] = 1 ) ) and ( Task Current Phase – Mark != null ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition ( ( ( ( ( Task % Complete &lt; 1 ) and ( Task % Complete != Task % Complete [Previous Value] ) ) and ( Task Is Task = 1 ) ) and ( Task % Complete [Previous Value] = 1 ) ) and ( Task Current Phase – Mark != null ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisTask Task System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Current Phase was complete - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5136536" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<core:catch var="errorVar">
+<gel:setDataSource dbId="Niku" var="connect"/>
+</core:catch>
+<core:choose>
+<core:when test="${errorVar != null}">
+<gel:log level="ERROR">Database connection failed!</gel:log>
+</core:when>
+<core:otherwise>
+<core:catch var="logicserror">
+
+
+
+	<sql:query dataSource="${connect}" escapeText="false" var="tasks_info">
+			     	<![CDATA[							
+							select t.prwbssequence ,prname,prid,oct.current_phase_new_,i.code as code_project ,i.name as name_project  
+							from prtask t join odf_ca_task oct on oct.id = t.prid
+							join inv_investments i on i.id = t.prprojectid and i.is_active=1
+							join odf_ca_project ocp on ocp.id=i.id
+							where prid = ${gel_objectInstanceId} and oct.current_phase_new_ is not null
+							and (ocp.current_pha  IS NULL OR ocp.current_pha <> '11')
+				]]]]><![CDATA[>
+	</sql:query>
+	
+	   <core:set value="${0}" var="counter"/> 
+	   
+	<core:if test="${tasks_info.getRowCount() == 0}">
+		<gel:log level="warn">WARNING: Could not get all required data from database to create custom action.</gel:log>
+	</core:if>
+
+	<core:if test="${tasks_info.getRowCount() != 0}">
+		<core:forEach var = "rowQ" items="${tasks_info.rows}" indexVar="index">
+		       <core:set value="${counter + 1}" var="counter"/>
+			   <gel:log >name_project : ${rowQ.name_project} </gel:log>
+ <gel:log >code_project : ${rowQ.code_project} </gel:log>
+ <gel:log >current_phase_new_ : ${rowQ.current_phase_new_}</gel:log>
+ <gel:log >counter : ${counter}</gel:log>
+
+
+				<gel:parse var="ai_xml_root">
+
+						<NikuDataBus xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../xsd/nikuxog_project.xsd">
+						  <Header action="write" externalSource="NIKU" objectType="project" version="16.3.0.1516"/>
+						  <Projects>
+							<Project name= "${rowQ.name_project}" projectID="${rowQ.code_project}" >
+										 <CustomInformation>
+											<ColumnValue name="current_pha">${rowQ.current_phase_new_}</ColumnValue>
+										</CustomInformation>
+							</Project>
+						  </Projects>
+				</NikuDataBus>
+				
+					</gel:parse>
+				
+				
+				
+				
+				
+				
+				
+
+<core:choose>
+	<core:when test="${logicserror != null}">
+		<gel:log level="WARN">Error in process: ${logicserror}</gel:log>
+	</core:when>
+	<core:otherwise>
+
+			<!-- Login to XOG -->
+			<gel:parse file="../config/properties.xml" var="properties"/>
+			<util:tokenize delim="/" var="entryUrl">
+				<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+			</util:tokenize>
+			<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+			<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+			<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+			<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+			<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+			<core:set value="${secId.getUserName()}" var="xog_login"/>
+			<core:set value="${secId.getPWD()}" var="xog_password"/>
+			<core:set value="${secId.getSessionId()}" var="sessionID"/>
+			<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+			<core:catch var="xogerror">
+				<soap:invoke endpoint="${XOGURL}/niku/xog" var="xoginreport2">
+					<soap:message>
+						<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xog="http://www.niku.com/xog">
+							<soapenv:Header>
+								<xog:Auth>
+									<xog:SessionID>${sessionID}</xog:SessionID>
+								</xog:Auth>
+							</soapenv:Header>
+							<soapenv:Body>
+								<gel:include select="$ai_xml_root"/>
+							</soapenv:Body>
+						</soapenv:Envelope>
+					</soap:message>
+				</soap:invoke>
+				<gel:log level="info">
+					<gel:expr select="$xoginreport2"/>
+				</gel:log>
+			</core:catch>
+			<core:if test="${xogerror != null}">
+				<gel:log category="XOG" level="WARN" message="Error during XOG: ${xogerror}"/>
+			</core:if>
+			<soap:invoke endpoint="${XOGURL}/niku/xog" var="LOresult">
+				<soap:message>
+					<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xog="http://www.niku.com/xog">
+						<soapenv:Header>
+							<xog:Auth>
+								<xog:SessionID>${sessionID}</xog:SessionID>
+							</xog:Auth>
+						</soapenv:Header>
+						<soapenv:Body>
+							<xog:Logout/>
+						</soapenv:Body>
+					</soapenv:Envelope>
+				</soap:message>
+			</soap:invoke>
+	
+	</core:otherwise>
+		
+</core:choose>
+			</core:forEach>
+			
+			     <gel:log level="INFO">counter: ${counter}</gel:log>
+			</core:if>
+	
+
+</core:catch>
+</core:otherwise>
+</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Current Phase was complete - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

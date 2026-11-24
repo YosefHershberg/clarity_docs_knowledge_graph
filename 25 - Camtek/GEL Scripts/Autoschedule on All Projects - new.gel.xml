@@ -1,0 +1,1045 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Autoschedule on All Projects - new" code="Auto_prj_all_new" version_id="5179221" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Autoschedule on All Projects - new - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel update duration and fixed duration by assigned Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5246704" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<!-- ====================================================================
+  Camtek - Daily Autoschedule (v5.3, 15/11/2026)
+  Replaces: "Project ALL OLD"
+
+  What it does, once per day, for every active project with auto-schedule enabled:
+    1. Must Start On / Start No Earlier Than per task (spec parts A-F):
+         A  no predecessor, no SNET, not started            -> Must Start On = today
+         B  predecessors finished, none not-started, no SNET -> Must Start On = today
+         C  started, no predecessor, no SNET                 -> Must Start On removed
+         D  SNET in the future, not started                  -> Must Start On removed
+         E  SNET in the past, not started                    -> Must Start On = today AND SNET removed
+         F  a predecessor finishes in the future, not started-> Must Start On removed (wins over A/B/E)
+    2. Finish date (spec part H): task (not milestone), not finished, finish date in the past -> finish = today
+    3. Autoschedule job for every project (from the project's schedule start)
+  Part G (Team tasks: Fixed Duration = ETC) is the other action in the same process.
+
+  Log (readable by a non-developer, filter in the "Autoschedule Log" portlet):
+    - category SUMMARY : start, counts, final result
+    - category <project code> : one line per task / project saying exactly what was done
+    - level ERROR : something was NOT done - the line says which task / project and Clarity's answer
+  v5.0: compare mode against the old process removed (no longer needed), log texts rewritten.
+  v5.1: 7 RULES lines at the start of every run explaining the logic in plain words (Amit).
+  v5.2: per-project "Autoschedule started" lines removed (Amit) - only the total in the final SUMMARY; failures still logged.
+  v5.3: project count explained - active projects in Clarity vs. handled, with the reasons for the rest (Amit).
+
+  Parameters:
+    debug_flag            1 = log every task / project, 0 = SUMMARY + errors only  (1)
+    dry_run               1 = simulation, nothing is changed in Clarity               (1)
+    autoschedule_scope    all | changed                                               (all)
+    autoschedule_from     schedule_start | today                                      (schedule_start)
+    skip_if_mso_today     1 = don't re-send a Must Start On that is already today     (1)
+    strict_predecessors   1 = all predecessors must be finished (0 = spec rule)       (0)
+    include_overdue       1 = task's own finish < today is a SET reason               (0)
+    include_snet_future   1 = part D on                                               (1)
+    clear_snet_on_set     1 = part E also removes the past SNET                       (1)
+    include_finish_past   1 = part H on                                               (1)
+    finish_time           time part of the new finish date                            (17:00:00)
+    mso_time              time part of Must Start On                                  (08:00:00)
+    exclude_set_tasks / exclude_clear_tasks   prid lists, 0 = none
+    project_types         odf_ca_inv.type_in list                                     ('1','7')
+    sleep_between_jobs_ms pause between autoschedule jobs                             (0)
+    business_tz           timezone used for "today" (DB server runs in Melbourne)     (Asia/Jerusalem)
+    jwt_token / api_client   REST API key for the task updates
+  ==================================================================== -->
+<gel:script xmlns:core="jelly:core"
+            xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
+            xmlns:sql="jelly:sql"
+            xmlns:util="jelly:util"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+
+  <core:catch var="errorVar">
+    <gel:setDataSource dbId="Niku" var="connect"/>
+  </core:catch>
+
+  <core:choose>
+    <core:when test="${errorVar != null}">
+      <gel:log level="ERROR">Database connection failed: ${errorVar}</gel:log>
+    </core:when>
+    <core:otherwise>
+      <core:catch var="logicserror">
+
+        <!-- ================= PARAMETERS ================= -->
+        <gel:parameter var="debug_flag"            default="1"/>
+        <gel:parameter var="dry_run"               default="1"/>
+        <gel:parameter var="autoschedule_scope"    default="all"/>
+        <gel:parameter var="autoschedule_from"     default="schedule_start"/>
+        <gel:parameter var="skip_if_mso_today"     default="1"/>
+        <gel:parameter var="strict_predecessors"   default="0"/>
+        <gel:parameter var="include_overdue"       default="0"/>
+        <gel:parameter var="include_snet_future"   default="1"/>   <!-- spec part D: SNET in the future -> clear MSO -->
+        <!-- ===== v4.2 (12/11/2026) - spec parts E and H ===== -->
+        <gel:parameter var="clear_snet_on_set"     default="1"/>   <!-- part E: when SET is caused by a past SNET, the same PUT also clears the SNET -->
+        <gel:parameter var="include_finish_past"   default="1"/>   <!-- part H: task (not milestone), pct<100, finish < today -> finish = today -->
+        <gel:parameter var="finish_time"           default="17:00:00"/>   <!-- part H: time part of the new finish date -->
+        <gel:parameter var="exclude_set_tasks"     default="0"/>   <!-- 0 = no exclusions; the 4 original ones work with the JWT auth -->
+        <gel:parameter var="exclude_clear_tasks"   default="0"/>
+        <gel:parameter var="project_types"         default="'1','7'"/>
+        <gel:parameter var="mso_time"              default="08:00:00"/>
+        <gel:parameter var="sleep_between_jobs_ms" default="0"/>
+        <!-- the DB server runs in Australia/Melbourne; "today" must be computed in business time -->
+        <gel:parameter var="business_tz"           default="Asia/Jerusalem"/>
+        <!-- REST API key auth for task updates (override on the process if the token is rotated) -->
+        <gel:parameter var="jwt_token"             default="Bearer ***REDACTED***"/>
+        <gel:parameter var="api_client"            default="p123"/>
+
+        <core:choose>
+          <core:when test="${dry_run == 1}">
+            <gel:log category="SUMMARY" level="WARN">Autoschedule process started in SIMULATION mode - nothing is changed in Clarity, the lines below only show what WOULD be done</gel:log>
+          </core:when>
+          <core:otherwise>
+            <gel:log category="SUMMARY" level="INFO">Autoschedule process started</gel:log>
+          </core:otherwise>
+        </core:choose>
+
+        <!-- ================= LOGIN ================= -->
+        <gel:parse file="../config/properties.xml" var="properties"/>
+        <util:tokenize delim="/" var="entryUrl">
+          <gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+        </util:tokenize>
+        <core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+
+        <core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+        <core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+        <core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+        <core:set value="${secId.getSessionId()}" var="sessionID"/>
+        <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+        <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="runStartMs"/>
+
+        <!-- ================= DATES (once) ================= -->
+        <sql:query dataSource="${connect}" escapeText="false" var="Dates">
+          <![CDATA[
+            SELECT TO_CHAR((now() AT TIME ZONE '${business_tz}')::date, 'YYYY-MM-DD')                      AS today_iso,
+                   TO_CHAR((now() AT TIME ZONE '${business_tz}')::date, 'DD/MM/YYYY')                      AS today_disp,
+                   REPLACE(TO_CHAR((now() AT TIME ZONE '${business_tz}')::date, 'DD/MM/YYYY'), '/', '%2F') AS today_url,
+                   TO_CHAR(now() AT TIME ZONE '${business_tz}', 'DD/MM/YYYY HH24:MI')                       AS biz_now,
+                   TO_CHAR(now(), 'DD/MM/YYYY HH24:MI')                                                      AS db_now,
+                   CASE WHEN CURRENT_DATE <> (now() AT TIME ZONE '${business_tz}')::date THEN 1 ELSE 0 END AS date_mismatch
+          ]]]]><![CDATA[>
+        </sql:query>
+        <core:set var="todayIso" value="${Dates.rows[0].today_iso}"/>
+        <core:set var="todayUrl" value="${Dates.rows[0].today_url}"/>
+        <core:set var="todayDisp" value="${Dates.rows[0].today_disp}"/>
+        <core:set var="msoDisp"   value="${todayDisp} ${mso_time}"/>
+        <core:set var="finDisp"   value="${todayDisp} ${finish_time}"/>
+        <gel:log category="SUMMARY" level="INFO">Run date (Israel time): ${todayDisp} - Must Start On will be set to ${msoDisp}, past finish dates will be moved to ${finDisp}</gel:log>
+        <!-- v5.1: the rules in plain words, so nobody has to open the spec to read the log -->
+        <gel:log category="SUMMARY" level="INFO">RULES 1/7 - Must Start On = today: task not started, no predecessor, no Start No Earlier Than.</gel:log>
+        <gel:log category="SUMMARY" level="INFO">RULES 2/7 - Must Start On = today: task not started, no Start No Earlier Than, at least one predecessor finished before today and no predecessor is Not Started.</gel:log>
+        <gel:log category="SUMMARY" level="INFO">RULES 3/7 - Must Start On = today AND Start No Earlier Than removed: task not started and its Start No Earlier Than is in the past.</gel:log>
+        <gel:log category="SUMMARY" level="INFO">RULES 4/7 - Must Start On removed: task already started (0-100%), no predecessor, no Start No Earlier Than.</gel:log>
+        <gel:log category="SUMMARY" level="INFO">RULES 5/7 - Must Start On removed: task not started and either its Start No Earlier Than is in the future, or one of its predecessors finishes after today (this rule wins over rules 1-3).</gel:log>
+        <gel:log category="SUMMARY" level="INFO">RULES 6/7 - Finish date moved to today ${finish_time}: task (not milestone), less than 100% complete, finish date before today.</gel:log>
+        <gel:log category="SUMMARY" level="INFO">RULES 7/7 - After the updates an autoschedule job runs for every project (not listed per project - only the total at the end). Only tasks that actually change are listed below; anything that failed is level ERROR.</gel:log>
+
+        <!-- ================= ACTIVE PROJECTS - identical filter to original ActiveInvestments ================= -->
+        <sql:query dataSource="${connect}" escapeText="false" var="Projects">
+          <![CDATA[
+            SELECT DISTINCT inv.id, inv.code,
+                   REPLACE(TO_CHAR(inv.schedule_start, 'DD/MM/YYYY'), '/', '%2F') AS sched_start_url,
+                   TO_CHAR(inv.schedule_start, 'DD/MM/YYYY')                       AS sched_start_disp,
+                   CASE WHEN EXISTS (SELECT 1 FROM prtask o
+                                     WHERE o.prprojectid = inv.id
+                                       AND o.pristask = 1
+                                       AND o.prpctcomplete < 1
+                                       AND o.prfinish IS NOT NULL
+                                       AND o.prfinish::date < (now() AT TIME ZONE '${business_tz}')::date)
+                        THEN 1 ELSE 0 END AS has_overdue
+            FROM inv_investments inv
+            JOIN odf_ca_inv     ocp ON ocp.id = inv.id
+            JOIN odf_ca_project p   ON p.id   = ocp.id
+            WHERE inv.is_active = 1
+              AND inv.odf_template = 0
+              AND (inv.inv_percent_complete < 1
+                   OR (inv.inv_percent_complete = 1
+                       AND EXISTS (SELECT 1 FROM prtask tt
+                                   WHERE tt.prprojectid = inv.id AND tt.prpctcomplete < 1)))
+              AND ocp.type_in IN (${project_types})
+              AND p.auto_auto = 1
+              AND p.camtek_proj_stat NOT IN ('REJECTED','ON_HOLD')
+              AND NOT EXISTS (SELECT 1 FROM prlock l WHERE l.prrecordid = inv.id)
+            ORDER BY inv.id
+          ]]]]><![CDATA[>
+        </sql:query>
+        <!-- v5.3: explain the project count - how many active projects exist and why the others are not included (Amit).
+             Same filter as the Projects query above, applied step by step so the numbers add up. Log only. -->
+        <sql:query dataSource="${connect}" escapeText="false" var="ProjStats">
+          <![CDATA[
+            WITH base AS (
+                SELECT inv.id,
+                       ocp.type_in,
+                       COALESCE(p.auto_auto, 0)                                              AS auto_auto,
+                       p.camtek_proj_stat,
+                       EXISTS (SELECT 1 FROM prlock l WHERE l.prrecordid = inv.id)           AS is_locked,
+                       (inv.inv_percent_complete = 1
+                        AND NOT EXISTS (SELECT 1 FROM prtask tt
+                                        WHERE tt.prprojectid = inv.id AND tt.prpctcomplete < 1)) AS is_done
+                FROM inv_investments inv
+                JOIN odf_ca_inv     ocp ON ocp.id = inv.id
+                JOIN odf_ca_project p   ON p.id   = ocp.id
+                WHERE inv.is_active = 1
+                  AND inv.odf_template = 0
+            )
+            SELECT COUNT(*)                                                                  AS n_active,
+                   COUNT(*) FILTER (WHERE type_in NOT IN (${project_types}) OR type_in IS NULL) AS n_other_type,
+                   COUNT(*) FILTER (WHERE type_in IN (${project_types})
+                                      AND auto_auto <> 1)                                    AS n_auto_off,
+                   COUNT(*) FILTER (WHERE type_in IN (${project_types}) AND auto_auto = 1
+                                      AND (camtek_proj_stat IS NULL
+                                           OR camtek_proj_stat IN ('REJECTED','ON_HOLD')))   AS n_status,
+                   COUNT(*) FILTER (WHERE type_in IN (${project_types}) AND auto_auto = 1
+                                      AND camtek_proj_stat NOT IN ('REJECTED','ON_HOLD')
+                                      AND is_locked)                                         AS n_locked,
+                   COUNT(*) FILTER (WHERE type_in IN (${project_types}) AND auto_auto = 1
+                                      AND camtek_proj_stat NOT IN ('REJECTED','ON_HOLD')
+                                      AND NOT is_locked AND is_done)                         AS n_done
+            FROM base
+          ]]]]><![CDATA[>
+        </sql:query>
+        <gel:log category="SUMMARY" level="INFO">Projects: Clarity has ${ProjStats.rows[0].n_active} active projects. This process handles ${Projects.rowCount} of them (100% of the projects that meet the conditions). The other ${ProjStats.rows[0].n_active - Projects.rowCount} are not supposed to be handled: ${ProjStats.rows[0].n_auto_off} have auto-schedule turned off, ${ProjStats.rows[0].n_status} are rejected / on hold / without status, ${ProjStats.rows[0].n_locked} are locked, ${ProjStats.rows[0].n_done} are 100% complete, ${ProjStats.rows[0].n_other_type} are not a project type.</gel:log>
+
+        <!-- ================= ONE QUERY: ALL ACTIONS ================= -->
+        <sql:query dataSource="${connect}" escapeText="false" var="Actions">
+          <![CDATA[
+            WITH biz AS (
+                -- "today" in business time, not in the DB server's zone (Australia/Melbourne)
+                SELECT (now() AT TIME ZONE '${business_tz}')::date AS today
+            ),
+            active_projects AS (
+                SELECT DISTINCT inv.id, inv.code
+                FROM inv_investments inv
+                JOIN odf_ca_inv     ocp ON ocp.id = inv.id
+                JOIN odf_ca_project p   ON p.id   = ocp.id
+                WHERE inv.is_active = 1
+                  AND inv.odf_template = 0
+                  AND (inv.inv_percent_complete < 1
+                       OR (inv.inv_percent_complete = 1
+                           AND EXISTS (SELECT 1 FROM prtask tt
+                                       WHERE tt.prprojectid = inv.id AND tt.prpctcomplete < 1)))
+                  AND ocp.type_in IN (${project_types})
+                  AND p.auto_auto = 1
+                  AND p.camtek_proj_stat NOT IN ('REJECTED','ON_HOLD')
+                  AND NOT EXISTS (SELECT 1 FROM prlock l WHERE l.prrecordid = inv.id)
+            ),
+            deps AS (
+                -- one row per successor task: how its predecessors look today
+                SELECT d.prsucctaskid,
+                       COUNT(*)                                                 AS n_pred,
+                       COUNT(*) FILTER (WHERE pr.prstatus = 0)                  AS n_not_started,
+                       COUNT(*) FILTER (WHERE pr.prfinish IS NOT NULL
+                                          AND pr.prfinish < biz.today
+                                          AND pr.prstatus <> 0)                 AS n_done_past,
+                       COUNT(*) FILTER (WHERE pr.prfinish > biz.today)          AS n_future
+                FROM prdependency d
+                JOIN prtask pr ON pr.prid = d.prpredtaskid
+                CROSS JOIN biz
+                -- filter by the SUCCESSOR's project, so predecessors in other /
+                -- inactive projects are still counted (same as original NOT EXISTS)
+                WHERE d.prsucctaskid IN (SELECT s.prid FROM prtask s
+                                         WHERE s.prprojectid IN (SELECT id FROM active_projects))
+                GROUP BY d.prsucctaskid
+            ),
+            candidates AS (
+                SELECT t.prprojectid,
+                       ap.code AS project_code,
+                       t.prid,
+                       t.prexternalid AS task_code,
+                       t.prname,
+                       /* ===== v4.2 - spec part E =====
+                          1 when the SET is caused by a SNET in the past (SET branch E below).
+                          PASS 1 uses it to add "startNoEarlierDate": "" to the same PUT,
+                          i.e. MSO = today AND the old SNET is removed. */
+                       CASE WHEN ${clear_snet_on_set} = 1
+                             AND tv.constraint_snet IS NOT NULL
+                             AND tv.constraint_snet::date < biz.today
+                            THEN 1 ELSE 0 END AS clear_snet,
+                       /* v4.5: PASS 1 needs to know whether there is an MSO to clear (see E+F case below) */
+                       CASE WHEN tv.constraint_mso IS NOT NULL THEN 1 ELSE 0 END AS has_mso,
+                       CASE
+                         /* =====================================================================
+                            CLEAR branches (spec parts C, F, D) - evaluated FIRST.
+                            In the original, step 2.5 (CLEAR) runs after step 1 (SET), so a task
+                            matching both ends up CLEARed; checking CLEAR first gives the same
+                            net result. All CLEAR branches require an existing Must-Start-On.
+                            ===================================================================== */
+                         WHEN tv.constraint_mso IS NOT NULL
+                          AND t.prid NOT IN (${exclude_clear_tasks})
+                          AND (
+                                /* C. started task, no predecessors, no SNET -> clear MSO
+                                      (spec: predecessor empty, 0 < %complete < 100, SNET empty) */
+                                (t.prpctcomplete > 0 AND t.prpctcomplete < 1
+                                 AND tv.constraint_snet IS NULL
+                                 AND COALESCE(dp.n_pred, 0) = 0)
+
+                                /* F. not started, at least one predecessor finishes in the future -> clear MSO
+                                      (spec: >=1 predecessor, one of them ends after today, %complete = 0, MSO not empty) */
+                             OR (t.prpctcomplete = 0
+                                 AND COALESCE(dp.n_future, 0) > 0)
+
+                                /* D. not started, SNET in the future -> clear MSO
+                                      (spec: SNET after today, %complete = 0, is task)  [include_snet_future] */
+                             OR (${include_snet_future} = 1
+                                 AND t.prpctcomplete = 0
+                                 AND t.pristask = 1
+                                 AND tv.constraint_snet IS NOT NULL
+                                 AND tv.constraint_snet::date > biz.today)
+                              )
+                         THEN 'CLEAR'
+
+                         /* v4.5: part E together with part F while there is NO MSO yet.
+                            In the original: step 1 (E) sets MSO = today and clears the SNET,
+                            then step 2.5 (F) clears the MSO again -> net result: only the SNET
+                            is cleared. Same here: action CLEAR with has_mso = 0 -> PASS 1 sends
+                            {"startNoEarlierDate": ""} only. */
+                         WHEN tv.constraint_mso IS NULL
+                          AND t.prpctcomplete = 0
+                          AND t.pristask = 1
+                          AND COALESCE(dp.n_future, 0) > 0
+                          AND ${clear_snet_on_set} = 1
+                          AND tv.constraint_snet IS NOT NULL
+                          AND tv.constraint_snet::date < biz.today
+                          AND t.prid NOT IN (${exclude_set_tasks})
+                         THEN 'CLEAR'
+
+                         /* =====================================================================
+                            SET branches (spec parts A, B, E) -> Must-Start-On = today
+                            ===================================================================== */
+                         WHEN t.prpctcomplete = 0
+                          AND t.pristask = 1
+                          AND t.prid NOT IN (${exclude_set_tasks})
+                          /* v4.5: part F wins over A/B/E even when there is no MSO yet.
+                             In the original, step 1 would SET and step 2.5 would CLEAR it right
+                             after (net: no MSO). Without this line the new logic would leave
+                             MSO = today on a task whose predecessor finishes in the future. */
+                          AND COALESCE(dp.n_future, 0) = 0
+                          AND (${skip_if_mso_today} = 0
+                               OR tv.constraint_mso IS NULL
+                               OR tv.constraint_mso::date <> biz.today        -- no PUT if MSO is already today ...
+                               OR (${clear_snet_on_set} = 1                   -- v4.4: ... unless part E still has a past SNET to clear
+                                   AND tv.constraint_snet IS NOT NULL         --       (e.g. the old process set MSO = today first)
+                                   AND tv.constraint_snet::date < biz.today))
+                          AND (
+                                /* A. no predecessors, no SNET
+                                      (spec: predecessor empty, SNET empty, %complete = 0, is task) */
+                                (COALESCE(dp.n_pred, 0) = 0 AND tv.constraint_snet IS NULL)
+
+                                /* B. predecessors finished, no SNET
+                                      (spec: >=1 predecessor not in 'not started' that ended before today,
+                                             no predecessor in 'not started', SNET empty, %complete = 0, is task) */
+                             OR (COALESCE(dp.n_pred, 0) > 0
+                                 AND tv.constraint_snet IS NULL
+                                 AND CASE WHEN ${strict_predecessors} = 1
+                                          THEN dp.n_done_past = dp.n_pred                       -- stricter: all finished
+                                          ELSE dp.n_done_past > 0 AND dp.n_not_started = 0      -- spec / original rule
+                                     END)
+
+                                /* E. SNET in the past
+                                      (spec: SNET before today, %complete = 0, is task)
+                                      v4.2: the PUT for these rows also clears the SNET (see clear_snet above) */
+                             OR (tv.constraint_snet IS NOT NULL
+                                 AND tv.constraint_snet::date < biz.today)
+
+                                /* (extra, off by default) task's own finish already passed  [include_overdue] */
+                             OR (${include_overdue} = 1
+                                 AND t.prfinish IS NOT NULL
+                                 AND t.prfinish::date < biz.today
+                                 AND tv.constraint_snet IS NULL)
+                              )
+                         THEN 'SET'
+                       END AS action
+                FROM prtask t
+                CROSS JOIN biz
+                JOIN active_projects ap ON ap.id = t.prprojectid
+                LEFT JOIN odf_task_v2 tv ON tv.odf_pk = t.prid
+                LEFT JOIN deps dp        ON dp.prsucctaskid = t.prid
+                WHERE t.prpctcomplete < 1
+                  AND (t.pristask = 1 OR tv.constraint_mso IS NOT NULL)
+            )
+            SELECT prprojectid, project_code, prid, task_code, prname, action, clear_snet, has_mso   -- v4.2: clear_snet (part E); v4.5: has_mso
+            FROM candidates
+            WHERE action IS NOT NULL
+            ORDER BY prprojectid, action DESC, prid
+          ]]]]><![CDATA[>
+        </sql:query>
+        <gel:log category="SUMMARY" level="INFO">Tasks whose Must Start On / Start No Earlier Than will be updated: ${Actions.rowCount}</gel:log>
+
+        <!-- ================= Part H query: finish date in the past =================
+             Task (not milestone), % complete < 100, finish date before today -> finish = today.
+             The PUTs themselves are done in PASS 1b below. -->
+        <core:set var="finCount" value="0"/>
+        <core:if test="${include_finish_past == 1}">
+          <sql:query dataSource="${connect}" escapeText="false" var="FinishActions">
+            <![CDATA[
+              WITH biz AS (SELECT (now() AT TIME ZONE '${business_tz}')::date AS today)
+              SELECT t.prprojectid,
+                     inv.code        AS project_code,
+                     t.prid,
+                     t.prexternalid  AS task_code,
+                     t.prname,
+                     TO_CHAR(t.prfinish, 'DD/MM/YYYY') AS old_finish
+              FROM prtask t
+              CROSS JOIN biz
+              JOIN inv_investments inv ON inv.id = t.prprojectid
+              JOIN odf_ca_inv      ocp ON ocp.id = inv.id
+              JOIN odf_ca_project  p   ON p.id   = ocp.id
+              WHERE inv.is_active = 1
+                AND inv.odf_template = 0
+                AND (inv.inv_percent_complete < 1
+                     OR (inv.inv_percent_complete = 1
+                         AND EXISTS (SELECT 1 FROM prtask tt
+                                     WHERE tt.prprojectid = inv.id AND tt.prpctcomplete < 1)))
+                AND ocp.type_in IN (${project_types})
+                AND p.auto_auto = 1
+                AND p.camtek_proj_stat NOT IN ('REJECTED','ON_HOLD')
+                AND NOT EXISTS (SELECT 1 FROM prlock l WHERE l.prrecordid = inv.id)
+                /* H. (v4.2) is task, not a milestone, % complete < 100, finish date before today
+                      -> PUT finishDate = today (finish_time) */
+                AND t.pristask = 1
+                AND COALESCE(t.prismilestone, 0) = 0
+                AND t.prpctcomplete < 1
+                AND t.prfinish IS NOT NULL
+                AND t.prfinish::date < biz.today
+              ORDER BY t.prprojectid, t.prid
+            ]]]]><![CDATA[>
+          </sql:query>
+          <core:set var="finCount" value="${FinishActions.rowCount}"/>
+          <gel:log category="SUMMARY" level="INFO">Tasks whose finish date is in the past and will be moved to today: ${finCount}</gel:log>
+        </core:if>
+
+        <!-- ================= PASS 1: APPLY TASK UPDATES ================= -->
+        <core:new var="changedProjects" className="java.util.LinkedHashSet"/>
+        <core:set var="okCount"  value="0"/>
+        <core:set var="errCount" value="0"/>
+
+        <core:forEach trim="true" items="${Actions.rows}" var="row">
+
+          <!-- restBody = what is sent to Clarity; actionText = the same thing in plain words for the log -->
+          <core:choose>
+            <core:when test="${row.action == 'SET' and row.clear_snet == 1}">
+              <!-- spec part E: SNET in the past -> MSO = today AND the SNET is removed, in the same PUT -->
+              <core:set var="restBody" encode="false">{"mustStartOnDate": "${todayIso}T${mso_time}", "startNoEarlierDate": ""}</core:set>
+              <core:set var="actionText" value="Must Start On set to ${msoDisp} and Start No Earlier Than removed (it was in the past)"/>
+            </core:when>
+            <core:when test="${row.action == 'SET'}">
+              <core:set var="restBody" encode="false">{"mustStartOnDate": "${todayIso}T${mso_time}"}</core:set>
+              <core:set var="actionText" value="Must Start On set to ${msoDisp}"/>
+            </core:when>
+            <!-- CLEAR variants: F together with E (past SNET) -->
+            <core:when test="${row.clear_snet == 1 and row.has_mso == 1}">
+              <core:set var="restBody" encode="false">{"mustStartOnDate": "", "startNoEarlierDate": ""}</core:set>
+              <core:set var="actionText" value="Must Start On removed and Start No Earlier Than removed (it was in the past)"/>
+            </core:when>
+            <core:when test="${row.clear_snet == 1}">
+              <core:set var="restBody" encode="false">{"startNoEarlierDate": ""}</core:set>
+              <core:set var="actionText" value="Start No Earlier Than removed (it was in the past)"/>
+            </core:when>
+            <core:otherwise>
+              <core:set var="restBody" encode="false">{"mustStartOnDate": ""}</core:set>
+              <core:set var="actionText" value="Must Start On removed"/>
+            </core:otherwise>
+          </core:choose>
+
+          <core:choose>
+            <core:when test="${dry_run == 1}">
+              <core:if test="${debug_flag != 0}">
+                <gel:log category="${row.project_code}" level="INFO">SIMULATION - task ${row.task_code} "${row.prname}": ${actionText}</gel:log>
+              </core:if>
+              <core:expr value="${changedProjects.add('' + row.prprojectid)}"/>
+            </core:when>
+            <core:otherwise>
+
+              <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="nowMs"/>
+              <core:if test="${nowMs - lastLoginMs > 420000}">
+                <core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+                <core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+                <core:set value="${secId.getSessionId()}" var="sessionID"/>
+                <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+              </core:if>
+
+              <core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${row.prprojectid}/tasks/${row.prid}"/>
+
+              <core:catch var="restErr">
+                <core:new var="restUrl" className="java.net.URL">
+                  <core:arg type="java.lang.String" value="${restResource}"/>
+                </core:new>
+                <core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+                <core:expr value="${restConnection.setRequestProperty('Authorization', jwt_token)}"/>
+                <core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', api_client)}"/>
+                <core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+                <core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+                <core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+                <core:expr value="${restConnection.setConnectTimeout(15000)}"/>
+                <core:expr value="${restConnection.setReadTimeout(60000)}"/>
+                <core:expr value="${restConnection.setDoOutput(true)}"/>
+
+                <core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+                <core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+                  <core:arg type="java.lang.String" value="utf-8"/>
+                </core:invoke>
+                <core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+                <core:expr value="${restOs.close()}"/>
+
+                <core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+                <core:choose>
+                  <core:when test="${httpCode == 200}">
+                    <core:set var="okCount" value="${okCount + 1}"/>
+                    <core:expr value="${changedProjects.add('' + row.prprojectid)}"/>
+                    <core:if test="${debug_flag != 0}">
+                      <gel:log category="${row.project_code}" level="INFO">Task ${row.task_code} "${row.prname}": ${actionText}</gel:log>
+                    </core:if>
+                    <core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+                    <core:expr value="${is.close()}"/>
+                  </core:when>
+                  <core:otherwise>
+                    <core:set var="errCount" value="${errCount + 1}"/>
+                    <core:invoke var="es" on="${restConnection}" method="getErrorStream"/>
+                    <core:set var="errText" value=""/>
+                    <core:if test="${es != null}">
+                      <core:new var="isr" className="java.io.InputStreamReader">
+                        <core:arg type="java.io.InputStream" value="${es}"/>
+                      </core:new>
+                      <core:new var="br" className="java.io.BufferedReader">
+                        <core:arg type="java.io.Reader" value="${isr}"/>
+                      </core:new>
+                      <core:new var="sb" className="java.lang.StringBuffer"/>
+                      <core:set var="nextLine" value="${br.readLine()}"/>
+                      <core:while test="${nextLine != null}">
+                        <core:expr value="${sb.append(nextLine)}"/>
+                        <core:set var="nextLine" value="${br.readLine()}"/>
+                      </core:while>
+                      <core:expr value="${br.close()}"/>
+                      <core:set var="errText" value="${sb.toString()}"/>
+                    </core:if>
+                    <gel:log category="${row.project_code}" level="ERROR">Task ${row.task_code} "${row.prname}": FAILED - ${actionText} was NOT done. Clarity answered HTTP ${httpCode}: ${errText}</gel:log>
+                  </core:otherwise>
+                </core:choose>
+              </core:catch>
+
+              <core:if test="${restErr != null}">
+                <core:set var="errCount" value="${errCount + 1}"/>
+                <gel:log category="${row.project_code}" level="ERROR">Task ${row.task_code} "${row.prname}": FAILED - ${actionText} was NOT done. Error: ${restErr}</gel:log>
+              </core:if>
+
+            </core:otherwise>
+          </core:choose>
+        </core:forEach>
+
+
+        <!-- ================= PASS 1b: FINISH DATE (spec part H) - NEW in v4.2 (12/11/2026) =================
+             Task (not milestone), % complete < 100, finish date before today -> finish = today.
+             Independent of SET/CLEAR: a task can get both an MSO update above and a finish update here. -->
+        <core:set var="finOk"  value="0"/>
+        <core:set var="finErr" value="0"/>
+        <core:if test="${include_finish_past == 1}">
+          <core:set var="finBody" encode="false">{"finishDate": "${todayIso}T${finish_time}"}</core:set>
+
+          <core:forEach trim="true" items="${FinishActions.rows}" var="row">
+            <core:choose>
+              <core:when test="${dry_run == 1}">
+                <core:if test="${debug_flag != 0}">
+                  <gel:log category="${row.project_code}" level="INFO">SIMULATION - task ${row.task_code} "${row.prname}": finish date moved from ${row.old_finish} to ${finDisp}</gel:log>
+                </core:if>
+                <core:expr value="${changedProjects.add('' + row.prprojectid)}"/>
+              </core:when>
+              <core:otherwise>
+
+                <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="nowMs"/>
+                <core:if test="${nowMs - lastLoginMs > 420000}">
+                  <core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+                  <core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+                  <core:set value="${secId.getSessionId()}" var="sessionID"/>
+                  <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+                </core:if>
+
+                <core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${row.prprojectid}/tasks/${row.prid}"/>
+
+                <core:catch var="restErr">
+                  <core:new var="restUrl" className="java.net.URL">
+                    <core:arg type="java.lang.String" value="${restResource}"/>
+                  </core:new>
+                  <core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+                  <core:expr value="${restConnection.setRequestProperty('Authorization', jwt_token)}"/>
+                  <core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', api_client)}"/>
+                  <core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+                  <core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+                  <core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+                  <core:expr value="${restConnection.setConnectTimeout(15000)}"/>
+                  <core:expr value="${restConnection.setReadTimeout(60000)}"/>
+                  <core:expr value="${restConnection.setDoOutput(true)}"/>
+
+                  <core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+                  <core:invoke var="requestBytes" on="${finBody}" method="getBytes">
+                    <core:arg type="java.lang.String" value="utf-8"/>
+                  </core:invoke>
+                  <core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+                  <core:expr value="${restOs.close()}"/>
+
+                  <core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+                  <core:choose>
+                    <core:when test="${httpCode == 200}">
+                      <core:set var="finOk" value="${finOk + 1}"/>
+                      <core:expr value="${changedProjects.add('' + row.prprojectid)}"/>
+                      <core:if test="${debug_flag != 0}">
+                        <gel:log category="${row.project_code}" level="INFO">Task ${row.task_code} "${row.prname}": finish date moved from ${row.old_finish} to ${finDisp}</gel:log>
+                      </core:if>
+                      <core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+                      <core:expr value="${is.close()}"/>
+                    </core:when>
+                    <core:otherwise>
+                      <core:set var="finErr" value="${finErr + 1}"/>
+                      <core:invoke var="es" on="${restConnection}" method="getErrorStream"/>
+                      <core:set var="errText" value=""/>
+                      <core:if test="${es != null}">
+                        <core:new var="isr" className="java.io.InputStreamReader">
+                          <core:arg type="java.io.InputStream" value="${es}"/>
+                        </core:new>
+                        <core:new var="br" className="java.io.BufferedReader">
+                          <core:arg type="java.io.Reader" value="${isr}"/>
+                        </core:new>
+                        <core:new var="sb" className="java.lang.StringBuffer"/>
+                        <core:set var="nextLine" value="${br.readLine()}"/>
+                        <core:while test="${nextLine != null}">
+                          <core:expr value="${sb.append(nextLine)}"/>
+                          <core:set var="nextLine" value="${br.readLine()}"/>
+                        </core:while>
+                        <core:expr value="${br.close()}"/>
+                        <core:set var="errText" value="${sb.toString()}"/>
+                      </core:if>
+                      <gel:log category="${row.project_code}" level="ERROR">Task ${row.task_code} "${row.prname}": FAILED - finish date was NOT moved from ${row.old_finish} to ${finDisp}. Clarity answered HTTP ${httpCode}: ${errText}</gel:log>
+                    </core:otherwise>
+                  </core:choose>
+                </core:catch>
+
+                <core:if test="${restErr != null}">
+                  <core:set var="finErr" value="${finErr + 1}"/>
+                  <gel:log category="${row.project_code}" level="ERROR">Task ${row.task_code} "${row.prname}": FAILED - finish date was NOT moved. Error: ${restErr}</gel:log>
+                </core:if>
+
+              </core:otherwise>
+            </core:choose>
+          </core:forEach>
+
+        </core:if>
+
+        <!-- ================= PASS 2: AUTOSCHEDULE ================= -->
+        <core:set var="asCount" value="0"/>
+        <core:set var="asSkipped" value="0"/>
+        <core:set var="asErrCount" value="0"/>
+
+        <core:forEach items="${Projects.rows}" var="proj">
+
+          <core:set var="pid" value="${'' + proj.id}"/>
+          <core:set var="doAs" value="${autoschedule_scope == 'all' || changedProjects.contains(pid) || proj.has_overdue == 1}"/>
+
+          <core:choose>
+            <core:when test="${!doAs}">
+              <core:set var="asSkipped" value="${asSkipped + 1}"/>
+              <!-- v5.2: no per-project log line (Amit) - counted in the final SUMMARY only -->
+            </core:when>
+            <core:otherwise>
+
+              <core:choose>
+                <core:when test="${autoschedule_from == 'today'}">
+                  <core:set var="asStart"     value="${todayUrl}"/>
+                  <core:set var="asStartDisp" value="${todayDisp}"/>
+                </core:when>
+                <core:otherwise>
+                  <core:set var="asStart"     value="${proj.sched_start_url}"/>
+                  <core:set var="asStartDisp" value="${proj.sched_start_disp}"/>
+                </core:otherwise>
+              </core:choose>
+
+              <core:choose>
+                <core:when test="${dry_run == 1}">
+                  <core:set var="asCount" value="${asCount + 1}"/>
+                  <!-- v5.2: no per-project log line (Amit) - counted in the final SUMMARY only -->
+                </core:when>
+                <core:otherwise>
+
+                  <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="nowMs"/>
+                  <core:if test="${nowMs - lastLoginMs > 420000}">
+                    <core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+                    <core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+                    <core:set value="${secId.getSessionId()}" var="sessionID"/>
+                    <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+                  </core:if>
+
+                  <core:set var="restBody" encode="false">
+                    <![CDATA[
+                      {
+                        "projectId": "${proj.id}",
+                        "backward": "false",
+                        "constraints": "false",
+                        "honorConstraintsOnStarted": "false",
+                        "ignoreAfter": "",
+                        "ignoreBefore": "",
+                        "publishAfterScheduling": "true",
+                        "schedAssignOnLocked": "false",
+                        "start": "${asStart}",
+                        "startSuccessorsOnNextDay": "false",
+                        "subnets": "false"
+                      }
+                    ]]]]><![CDATA[>
+                  </core:set>
+
+                  <core:catch var="asErr">
+                    <core:new var="restUrl" className="java.net.URL">
+                      <core:arg type="java.lang.String" value="${XOGURL}/niku/odata/SubmitAutoscheduleJobFast"/>
+                    </core:new>
+                    <core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+                    <core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+                    <core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+                    <core:expr value="${restConnection.setRequestMethod('POST')}"/>
+                    <core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+                    <core:expr value="${restConnection.setConnectTimeout(15000)}"/>
+                    <core:expr value="${restConnection.setReadTimeout(300000)}"/>
+                    <core:expr value="${restConnection.setDoOutput(true)}"/>
+
+                    <core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+                    <core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+                      <core:arg type="java.lang.String" value="utf-8"/>
+                    </core:invoke>
+                    <core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+                    <core:expr value="${restOs.close()}"/>
+
+                    <core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+                    <core:choose>
+                      <core:when test="${httpCode == 200}">
+                        <core:set var="asCount" value="${asCount + 1}"/>
+                        <!-- v5.2: no per-project log line (Amit) - counted in the final SUMMARY only; failures are still logged as ERROR -->
+                        <core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+                        <core:expr value="${is.close()}"/>
+                      </core:when>
+                      <core:otherwise>
+                        <core:set var="asErrCount" value="${asErrCount + 1}"/>
+                        <core:invoke var="es" on="${restConnection}" method="getErrorStream"/>
+                        <core:set var="errText" value=""/>
+                        <core:if test="${es != null}">
+                          <core:new var="isr" className="java.io.InputStreamReader">
+                            <core:arg type="java.io.InputStream" value="${es}"/>
+                          </core:new>
+                          <core:new var="br" className="java.io.BufferedReader">
+                            <core:arg type="java.io.Reader" value="${isr}"/>
+                          </core:new>
+                          <core:new var="sb" className="java.lang.StringBuffer"/>
+                          <core:set var="nextLine" value="${br.readLine()}"/>
+                          <core:while test="${nextLine != null}">
+                            <core:expr value="${sb.append(nextLine)}"/>
+                            <core:set var="nextLine" value="${br.readLine()}"/>
+                          </core:while>
+                          <core:expr value="${br.close()}"/>
+                          <core:set var="errText" value="${sb.toString()}"/>
+                        </core:if>
+                        <gel:log category="${proj.code}" level="ERROR">Autoschedule FAILED for this project. Clarity answered HTTP ${httpCode}: ${errText}</gel:log>
+                      </core:otherwise>
+                    </core:choose>
+                  </core:catch>
+
+                  <core:if test="${asErr != null}">
+                    <core:set var="asErrCount" value="${asErrCount + 1}"/>
+                    <gel:log category="${proj.code}" level="ERROR">Autoschedule FAILED for this project. Error: ${asErr}</gel:log>
+                  </core:if>
+
+                  <core:if test="${sleep_between_jobs_ms > 0}">
+                    <core:invokeStatic className="java.lang.Thread" method="sleep">
+                      <core:arg type="long" value="${sleep_between_jobs_ms}"/>
+                    </core:invokeStatic>
+                  </core:if>
+
+                </core:otherwise>
+              </core:choose>
+            </core:otherwise>
+          </core:choose>
+        </core:forEach>
+
+        <core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="runEndMs"/>
+        <core:set var="runSecs" value="${(runEndMs - runStartMs) / 1000}"/>
+        <core:choose>
+          <core:when test="${dry_run == 1}">
+            <gel:log category="SUMMARY" level="INFO">SIMULATION finished in ${runSecs} seconds - would update Must Start On / Start No Earlier Than on ${Actions.rowCount} tasks, move the finish date on ${finCount} tasks and run autoschedule on all ${Projects.rowCount} handled projects. Nothing was changed.</gel:log>
+          </core:when>
+          <core:when test="${errCount + finErr + asErrCount > 0}">
+            <gel:log category="SUMMARY" level="WARN">Process finished in ${runSecs} seconds WITH ERRORS - Must Start On / Start No Earlier Than: ${okCount} tasks updated, ${errCount} FAILED | finish date moved to today: ${finOk} tasks, ${finErr} FAILED | autoschedule: started on ${asCount} of the ${Projects.rowCount} handled projects, ${asErrCount} FAILED. Filter the log on level ERROR to see which tasks / projects failed and why.</gel:log>
+          </core:when>
+          <core:otherwise>
+            <gel:log category="SUMMARY" level="INFO">Process finished in ${runSecs} seconds without errors - Must Start On / Start No Earlier Than updated on ${okCount} tasks | finish date moved to today on ${finOk} tasks | autoschedule started on ${asCount} of ${Projects.rowCount} handled projects (100%, nothing was missed)</gel:log>
+          </core:otherwise>
+        </core:choose>
+
+      </core:catch>
+      <core:if test="${logicserror != null}">
+        <gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+      </core:if>
+    </core:otherwise>
+  </core:choose>
+</gel:script>]]></gel>
+      </action>
+      <action id="5246703" name="update duration and fixed duration by assigned" type="stepCustomAction">
+        <page_text>Action Name Action ID gel2 Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<!-- Script GEL pour mettre à jour les tâches avec des ressources de type Team -->
+<!-- 
+	Objectif : 
+	1. Rechercher toutes les tâches dont les assigned resources sont de type Team
+	2. Pour chaque tâche trouvée :
+		a. Renseigner le champ "fixed duration" avec la valeur "yes" (true)
+		b. Copier la valeur existante dans le champ "ETC" dans le champ "duration"
+-->
+<gel:script xmlns:core="jelly:core" 
+			xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" 
+			xmlns:mail="jelly:email" 
+			xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" 
+			xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" 
+			xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+			xmlns:sql="jelly:sql" 
+			xmlns:util="jelly:util" 
+			xmlns:xog="http://www.niku.com/xog" 
+			xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				
+				<!-- Login to XOG / REST API -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				
+				<!-- Authentification -->
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+				
+				<!-- Rechercher toutes les tâches avec des ressources de type Team affectées -->
+				<!-- Les ressources de type Team sont identifiées par prresourcetype = 1 dans la table SRM_RESOURCES -->
+				<sql:query dataSource="${connect}" escapeText="false" var="TasksWithTeamResources">
+					<![CDATA[
+						SELECT DISTINCT 
+							t.PRID as task_id,
+							t.prname as task_name,
+							t.prprojectid as project_id,
+							inv.code as project_code,
+							tv.prestsum as etc_value,
+							t.PRDURATION as current_duration,
+							t.prIsFixed as current_fixed_duration
+						FROM prtask t
+						INNER JOIN PRASSIGNMENT a ON t.PRID = a.PRTASKID
+						INNER JOIN SRM_RESOURCES r ON a.PRRESOURCEID = r.ID
+						INNER JOIN inv_investments inv ON t.PRPROJECTID = inv.id
+						INNER JOIN odf_task_v2 tv on tv.odf_pk = t.prid
+						join odf_Ca_inv ocp on ocp.id = inv.id
+						join odf_Ca_project p on p.id = ocp.id
+						WHERE r.UNIQUE_NAME like 'TM%'
+						AND inv.is_active = 1
+						AND inv.odf_template = 0
+						AND t.PRISTASK = 1  -- Uniquement les tâches (pas les jalons ni les summary tasks)
+						AND t.PRISMILESTONE = 0  -- Exclure les jalons
+						and ocp.type_in in ('1','7') --project
+						and p.auto_auto = 1
+						and inv.is_active = 1 
+						AND inv.odf_template = 0
+						AND inv.inv_percent_complete < 1
+						and t.prIsFixed = 0
+--and inv.id  =  5297304
+						ORDER BY inv.code, t.prname
+					]]]]><![CDATA[>
+				</sql:query>
+				
+				<core:if test="${debug_flag != 0}">
+					<gel:log>Found ${TasksWithTeamResources.rowCount} tasks with Team resources assigned</gel:log>
+				</core:if>
+				
+				<core:if test="${TasksWithTeamResources.getRowCount() == 0}">
+					<gel:log>No tasks found with Team resources. No updates needed.</gel:log>
+				</core:if>
+				
+				<!-- Traiter chaque tâche trouvée -->
+				<core:if test="${TasksWithTeamResources.getRowCount() != 0}">
+					<core:forEach trim="true" items="${TasksWithTeamResources.rows}" var="task">
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Processing task: ${task.task_name} (ID: ${task.task_id}) in project ${task.project_code}</gel:log>
+							<gel:log>  Current ETC: ${task.etc_value} hours, Current Duration: ${task.current_duration} hours, Fixed Duration: ${task.current_fixed_duration}</gel:log>
+						</core:if>
+						
+						<!-- get etc  -->
+						<core:set value="${XOGURL}/ppm/rest/v1/projects/${task.project_id}/tasks/${task.task_id}" var="restResource"/>
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestMethod('GET')}"/>
+						<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+						<!-- <core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/> -->
+						<core:expr value="${restConnection.setDoOutput(true)}"/>
+						<core:choose>
+							<core:when test="${restConnection.getResponseCode() == 200}">
+								<gel:log >success get : 200 </gel:log>
+								<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+							</core:when>
+							<core:otherwise>
+								<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+								<gel:log >${restConnection.getResponseCode()}</gel:log>
+								<gel:log >${restConnection.getErrorStream()}</gel:log>
+								<gel:log >NOT success </gel:log>
+							</core:otherwise>
+						</core:choose>
+						<core:new var="isr" className="java.io.InputStreamReader">
+							<core:arg type="java.io.InputStream" value="${is}"/>
+						</core:new>
+						<core:new var="br" className="java.io.BufferedReader">
+							<core:arg type="java.io.Reader" value="${isr}"/>
+						</core:new>
+						<core:new var="response" className="java.lang.StringBuffer"/>
+						<core:set var="nextLine" value="${br.readLine()}"/>
+						<core:while test="${nextLine != null}">
+							<core:expr value="${response.append(nextLine)}"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+						</core:while>
+						<core:expr value="${br.close()}"/>
+						<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+						<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+						<core:set var="prjGson1" value="${jsonElement.getAsJsonObject()}"/>
+						<core:set var="etc" value="${prjGson1.get('etc').getAsDouble()}"/>
+								
+						<!-- Vérifier que ETC n'est pas null avant de faire la mise à jour -->
+						<core:choose>
+							<core:when test="${task.etc_value == null || task.etc_value == ''}">
+								<gel:log level="INFO">Skipping task ${task.task_name} (ID: ${task.task_id}) - ETC value is null or empty</gel:log>
+							</core:when>
+							<core:otherwise>
+								<!-- Construire l'URL REST API pour la mise à jour de la tâche -->
+								<core:set value="${XOGURL}/ppm/rest/v1/projects/${task.project_id}/tasks/${task.task_id}" var="restResource"/>
+								
+								<core:if test="${debug_flag != 0}">
+									<gel:log>Updating task via REST API: ${restResource}</gel:log>
+									<gel:log>  Setting Fixed Duration = true and Duration = ${task.etc_value}</gel:log>
+								</core:if>
+								
+								<!-- Créer la connexion REST -->
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								
+								<!-- Construire le body JSON avec les mises à jour -->
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										{
+											"isFixedDuration": true,
+											"duration": "${etc}"
+										}
+										
+									
+									]]]]><![CDATA[>
+								</core:set>
+								
+								
+								<core:if test="${debug_flag != 0}">
+									<gel:log>Request body: ${restBody}</gel:log>
+								</core:if>
+								
+								<!-- Envoyer la requête -->
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								
+								<!-- Vérifier la réponse -->
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<core:if test="${debug_flag != 0}">
+											<gel:log>Successfully updated task: ${task.task_name} (ID: ${task.task_id})</gel:log>
+											<gel:log>  Fixed Duration set to: true</gel:log>
+											<gel:log>  Duration set to: ${task.etc_value} hours</gel:log>
+										</core:if>
+									</core:when>
+									<core:otherwise>
+										<gel:log level="ERROR">Error updating task ${task.task_name} (ID: ${task.task_id}): HTTP ${restConnection.getResponseCode()}</gel:log>
+										
+										<!-- Lire le message d'erreur -->
+										<core:invoke var="errorStream" on="${restConnection}" method="getErrorStream"/>
+										<core:if test="${errorStream != null}">
+											<core:new var="isr" className="java.io.InputStreamReader">
+												<core:arg type="java.io.InputStream" value="${errorStream}"/>
+											</core:new>
+											<core:new var="br" className="java.io.BufferedReader">
+												<core:arg type="java.io.Reader" value="${isr}"/>
+											</core:new>
+											<core:new var="errorResponse" className="java.lang.StringBuffer"/>
+											<core:set var="nextLine" value="${br.readLine()}"/>
+											<core:while test="${nextLine != null}">
+												<core:expr value="${errorResponse.append(nextLine)}"/>
+												<core:set var="nextLine" value="${br.readLine()}"/>
+											</core:while>
+											<core:expr value="${br.close()}"/>
+											<gel:log level="ERROR">Error details: ${errorResponse.toString()}</gel:log>
+										</core:if>
+									</core:otherwise>
+								</core:choose>
+								
+								<!-- Fermer les streams -->
+								<core:if test="${restOs != null}">
+									<core:expr value="${restOs.close()}"/>
+								</core:if>
+							</core:otherwise>
+						</core:choose>
+					</core:forEach>
+					
+					<core:if test="${debug_flag != 0}">
+						<gel:log>Task processing completed. Total tasks processed: ${TasksWithTeamResources.rowCount}</gel:log>
+					</core:if>
+				</core:if>
+				
+			</core:catch>
+			<core:if test="${logicserror != null}">
+				<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+			</core:if>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Autoschedule on All Projects - new - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

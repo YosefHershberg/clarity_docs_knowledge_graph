@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="BC Autoschedule on All Projects" code="bc_Auto_prj_all" version_id="5179220" mode="Active" primary_object="" status="Validated" creator="Sravani Daggupati" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: BC Autoschedule on All Projects - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5246702" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<!-- LAST CHANGED: 02/12/2025-->
+<!-- Project ALL OLD-->
+<!-- on investments active = 1 is_template = 0 pct_complete < 100 : 
+1. 	get tasks of this investments without predecessor and percent complete = 0 
+			for this tasks  "must start on" = getdate() 
+	
+	2. get tasks of this investments without predecessor and 0 < percent complete < 100  and "must start on" is not null 
+			for this must start on  = null
+	
+	3. for each investment execute autoschedule job with actual date  
+-->
+<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+				<core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+				
+				<!-- get investments active non-templates and  % complete < 100 -->
+				<sql:query dataSource="${connect}" escapeText="false" var="ActiveInvestments">
+					<![CDATA[
+						SELECT DISTINCT inv.id, inv.code, inv.odf_object_code, 
+								'projects' link_obj_p,
+							inv.SCHEDULE_START
+						FROM inv_investments inv
+						join odf_Ca_inv ocp on ocp.id = inv.id
+						join odf_Ca_project p on p.id = ocp.id
+						WHERE inv.is_active = 1 
+						AND inv.odf_template = 0
+						AND 
+						(inv.inv_percent_complete < 1 
+						OR 
+						(inv.inv_percent_complete = 1 AND (EXISTS (
+										SELECT 1 
+										FROM PRTASK tt 
+										WHERE tt.prprojectid = inv.id and tt.PRPCTCOMPLETE < 1
+									) ) 
+						)
+						)
+						and ocp.type_in in ('1','7')
+						and p.auto_auto = 1
+						and p.camtek_proj_stat not in ('REJECTED','ON_HOLD')
+						and inv.id not in (select PRRECORDID from PRLOCK )
+						and inv.id = 5163167
+					]]]]><![CDATA[>
+				</sql:query>
+
+				<core:if test="${ActiveInvestments.getRowCount() == 0}">
+					<gel:log>no need update</gel:log>
+				</core:if>
+				<core:if test="${ActiveInvestments.getRowCount() != 0}">
+				<!-- for each investment -->
+					<core:forEach trim="true" items="${ActiveInvestments.rows}" var="investment">
+						
+						<core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="nowMs"/>
+						<core:if test="${nowMs - lastLoginMs > 420000}">
+							<gel:log level="INFO">Refreshing session (re-login) ...</gel:log>
+							<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+							<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+							<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+							<core:set value="${secId.getSessionId()}" var="sessionID"/>
+							<core:invokeStatic className="java.lang.System" method="currentTimeMillis" var="lastLoginMs"/>
+							<gel:log level="INFO">Session refreshed. New sessionID=${sessionID}</gel:log>
+						</core:if>
+
+						<!-- get formated date  -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TodayDate">
+							<![CDATA[
+								SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') as today_iso,
+									replace( TO_CHAR('${investment.SCHEDULE_START}'::timestamp, 'DD/MM/YYYY'),'/','%2F') as today_formatted
+							]]]]><![CDATA[>
+						</sql:query>
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Processing investment: ${investment.code} (ID: ${investment.id})</gel:log>
+						</core:if>
+
+						<!-- STEP 1: Tasks (without predecessor or (prfinish of predecessor < currentdate and status != 'not started)) and with % complete = 0 ->  "must start on" = current_date -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TasksToSetMustStartOn">
+							<![CDATA[
+								SELECT t.PRID, t.prname
+								FROM prtask t
+								LEFT JOIN ODF_TASK_V2 tv ON tv.odf_pk = t.prid
+								WHERE t.prprojectid = ${investment.id}
+								AND t.PRPCTCOMPLETE = 0
+								AND t.PRISTASK = 1
+								and t.prid = 5377304
+							]]]]><![CDATA[>
+						</sql:query>
+						
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Found ${TasksToSetMustStartOn.rowCount} tasks to set 'must start on' date for investment ${investment.code}</gel:log>
+						</core:if>
+						
+						<!-- update must start on = current_date REST API -->
+						<core:forEach trim="true" items="${TasksToSetMustStartOn.rows}" var="task">
+							<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks" var="restResource"/>
+							
+							<core:if test="${debug_flag != 0}">
+								<gel:log>Setting 'must start on' at ${TodayDate.rows[0].today_iso}T00:00:00 for task ${task.prname} - URL: ${restResource}</gel:log>
+							</core:if>
+							
+							<core:new var="restUrl" className="java.net.URL">
+								<core:arg type="java.lang.String" value="${restResource}"/>
+							</core:new>
+							<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+							<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+							<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+							<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+							<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json; charset=utf-8')}"/>
+							<core:expr value="${restConnection.setRequestProperty('Accept','application/json')}"/>
+							<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+							<core:expr value="${restConnection.setDoOutput(true)}"/>
+							
+							<core:set var="restBody" value='{"d":[{"mustStartOnDate":"${TodayDate.rows[0].today_iso}T00:00:00","_internalId":${task.PRID}}]}'/>
+							
+							<core:if test="${debug_flag != 0}">
+								<gel:log>restBody: ${restBody}</gel:log>
+							</core:if>
+							
+							<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+							<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+								<core:arg type="java.lang.String" value="UTF-8"/>
+							</core:invoke>
+							<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+							<core:expr value="${restOs.flush()}"/>
+							<core:expr value="${restOs.close()}"/>
+							
+							<!-- Response Logger & Debugger -->
+							<core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+							<gel:log level="INFO">Task ${task.prname} (ID: ${task.PRID}) - HTTP Response Code: ${httpCode}</gel:log>
+
+							<core:choose>
+								<core:when test="${httpCode &gt;= 200 and httpCode &lt; 300}">
+									<core:invoke var="responseStream" on="${restConnection}" method="getInputStream"/>
+								</core:when>
+								<core:otherwise>
+									<core:invoke var="responseStream" on="${restConnection}" method="getErrorStream"/>
+								</core:otherwise>
+							</core:choose>
+
+							<core:if test="${responseStream != null}">
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${responseStream}"/>
+									<core:arg type="java.lang.String" value="UTF-8"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="rawResponse" className="java.lang.StringBuffer"/>
+								<core:set var="respLine" value="${br.readLine()}"/>
+								<core:while test="${respLine != null}">
+									<core:expr value="${rawResponse.append(respLine)}"/>
+									<core:set var="respLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:expr value="${responseStream.close()}"/>
+								
+								<gel:log level="INFO">Full Server Response: ${rawResponse.toString()}</gel:log>
+							</core:if>
+						</core:forEach>
+											
+						
+						<core:invokeStatic className="java.lang.Thread" method="sleep"> 
+							<core:arg type="long" value="5000"/>
+						</core:invokeStatic>
+					</core:forEach>
+				</core:if>
+			</core:catch>
+			<core:if test="${logicserror != null}">
+				<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+			</core:if>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: BC Autoschedule on All Projects - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

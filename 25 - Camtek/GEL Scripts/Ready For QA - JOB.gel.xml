@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="Ready For QA - JOB" code="Ready_For_QA" version_id="5151185" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: Ready For QA - JOB - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5217658" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+	
+	<!--
+	1. בדיקה אם השדה בפרויקט דלוק - ready_for_qa 
+	נבדוק אם כל המשימות שנמצאות בon going 
+	ומקושרות אליו ועומדות בתנאים כך ש: 
+	
+	* is_private_branch = 1 
+	* כל המשימות שקטנות מהתאריך סיום או שוות לתאריך סיום של המשימת is_private_branch = 1
+	* עכשיו נבדוק מתוך כל אותן המשימות  : 
+	    1. אם בכולן האחוז השלמה הוא 100 והשדה בפרויקט הוא כבוי מסעיף 1 אז נדליק אותו
+		2. אם קיימת משימה אחת מתוך כל המשימות שהתאריך סיום שלהן קטן אבל יש לפחות משימה אחת מהן האחוז השלמה לא שווה ל- 100 אז נכבה את השדה בפרויקט במידה והוא היה דלוק 
+	-->
+
+		<sql:query dataSource="${connect}" escapeText="false" var="readyQa">
+					<![CDATA[	
+						SELECT
+						p.id AS project_id,
+						CASE
+							WHEN p.ready_for_qa = 0 THEN true
+							WHEN p.ready_for_qa = 1 THEN false
+						END AS status_flag
+					FROM odf_ca_project p
+					JOIN (
+						SELECT
+							ot.feat_int AS project_id,
+							MAX(t.prstart) AS pb_prstart
+						FROM odf_ca_task ot
+						JOIN prtask t      ON t.prid = ot.id
+						JOIN odf_ca_inv ci ON ci.id = t.prprojectid
+						WHERE ot.feat_int IS NOT NULL
+						  AND ci.type_in IN ('3','6')
+						  AND ot.is_private_branch = 1
+						  AND t.prstart IS NOT NULL
+						GROUP BY ot.feat_int
+					) pb
+					  ON pb.project_id = p.id
+					WHERE p.tfs_num IS NOT NULL
+					  AND p.tfs_num <> ''
+					  --AND p.id = 5182619
+					  AND (
+						  /* מצב 1: ready_for_qa=0 => חייב להיות שאין אף משימה "לא 100%" עד pb_prstart */
+						  (
+							p.ready_for_qa = 0
+							AND NOT EXISTS (
+								SELECT 1
+								FROM odf_ca_task ot2
+								JOIN prtask t2      ON t2.prid = ot2.id
+								JOIN odf_ca_inv ci2 ON ci2.id = t2.prprojectid
+								WHERE ot2.feat_int = p.id
+								  AND ci2.type_in IN ('3','6')
+								  AND t2.prfinish IS NOT NULL
+								  AND ot2.is_private_branch <> 1
+								  AND t2.prfinish <= pb.pb_prstart
+								  AND COALESCE(t2.prpctcomplete, 0.0) < 1.0
+							)
+						  )
+						  OR
+						  /* מצב 2: ready_for_qa=1 => חייב להיות שיש לפחות משימה אחת "לא 100%" לפני pb_prstart */
+						  (
+							p.ready_for_qa = 1
+							AND EXISTS (
+								SELECT 1
+								FROM odf_ca_task ot3
+								JOIN prtask t3      ON t3.prid = ot3.id
+								JOIN odf_ca_inv ci3 ON ci3.id = t3.prprojectid
+								WHERE ot3.feat_int = p.id
+								  AND ci3.type_in IN ('3','6')
+								  AND t3.prfinish IS NOT NULL
+								  AND t3.prfinish <= pb.pb_prstart
+								  AND ot3.is_private_branch <> 1
+								  AND COALESCE(t3.prpctcomplete, 0.0) <> 1.0
+							)
+						  )
+					  )
+						
+					]]]]><![CDATA[>
+		</sql:query>
+				
+	<core:if test="${readyQa.getRowCount() != 0 }">		
+		<core:forEach var="rowID" items="${readyQa.rows}" indexVar="index">	
+
+								<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+								<gel:log>${restResource}</gel:log>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										
+										
+										{
+									  "d": [
+										{
+										  "p_ready_for_qa":  ${rowID.status_flag},
+										  "_internalId": ${rowID.project_id}
+										}
+									  ]
+									}
+		
+									]]]]><![CDATA[>
+
+								</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGsonPutFeatures" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGsonPutFeatures}</gel:log>
+								<!-- end PUT api -->
+								
+					
+		</core:forEach>	
+
+
+
+	</core:if>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: Ready For QA - JOB - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

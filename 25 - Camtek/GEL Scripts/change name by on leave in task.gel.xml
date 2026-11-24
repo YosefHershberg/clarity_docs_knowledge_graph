@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="change name by on leave in task" code="change_name_by_on_leave_intask" version_id="5077082" mode="Active" primary_object="Task" status="Validated" creator="PPM Administrator" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="AUTO_START" event="createupdate" singleton="true">
+    <condition>for Create ( Task On Leave != null ) Start Condition for Update ( ( ( Task On Leave != null ) and ( Task On Leave != Task On Leave [Previous Value] ) ) and ( Task On Leave [Previous Value] = null ) )</condition>
+    <raw>Start Options Start Option On-demand Auto-start Start Event Create Update Create and Update Do not start a new process if one is already running Start Condition for Create ( Task On Leave != null ) Start Condition for Update ( ( ( Task On Leave != null ) and ( Task On Leave != Task On Leave [Previous Value] ) ) and ( Task On Leave [Previous Value] = null ) )</raw>
+  </start>
+  <objects>Objects Object Key Object Type Partition Partition Association Mode thisTask Task System Partition only Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: change name by on leave in task - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5140540" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<core:catch var="errorVar">
+<gel:setDataSource dbId="Niku" var="connect"/>
+</core:catch>
+<core:choose>
+<core:when test="${errorVar != null}">
+<gel:log level="ERROR">Database connection failed!</gel:log>
+</core:when>
+<core:otherwise>
+<core:catch var="logicserror">
+	<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="task_info">
+					<![CDATA[	
+						select i.odf_object_code,ot.on_leave,l.name,t.prid as id_task ,i.id as id_parent from prtask t join inv_investments i on i.id=t.prprojectid
+						join odf_ca_task ot on ot.id=t.prid
+						join cmn_lookups_v l on l.lookup_code= ot.on_leave and l.lookup_type = 'ON_LEAVE' and l.language_code ='en' and l.is_active=1
+						where t.prid =${gel_objectInstanceId}  and i.odf_object_code ='cmn_team_inv' and 
+						ot.on_leave is not null
+					]]]]><![CDATA[>
+		</sql:query>
+	
+		<core:if test="${task_info.getRowCount() == 0}">
+			<gel:log level="warn"> WARNING: This task not created from team inv or not have value in On leave attribute.</gel:log>
+		</core:if>
+	
+	
+		<core:if test="${task_info.getRowCount() != 0}">
+
+					<core:set value="${task_info.rows[0].id_parent}" var="id_parent"/>
+					<core:set value="${task_info.rows[0].id_task}" var="id_task"/>
+
+					<core:set var="restBody3" encode="false">
+					<![CDATA[
+						 {
+							"name": "On leave"
+
+						 }
+					]]]]><![CDATA[>
+					</core:set>
+						
+				
+                    <gel:log>body restBody3: ${restBody3}</gel:log>
+
+                    <core:set var="restResource" value="${XOGURL}/ppm/rest/v1/custCmnTeamInvs/${id_parent}/tasks/${id_task}"/>
+					
+                      <gel:log>restResource: ${restResource}</gel:log>
+                    <core:new var="restUrl" className="java.net.URL">
+                        <core:arg type="java.lang.String" value="${restResource}"/>
+                    </core:new>
+                    <core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+                    <core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+                    <core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+                    <core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+                    <core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+                     <core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/> 
+                    <core:expr value="${restConnection.setDoOutput(true)}"/>
+                    <core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+                    <core:invoke var="requestBytes" on="${restBody3}" method="getBytes">
+                        <core:arg type="java.lang.String" value="utf-8"/>
+                    </core:invoke>
+                    <core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+                    <core:choose>
+                        <core:when test="${restConnection.getResponseCode() == 200}">
+                            <core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+                        </core:when>
+                        <core:otherwise>
+                            <core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+                        </core:otherwise>
+                    </core:choose>
+                    <core:new var="isr" className="java.io.InputStreamReader">
+                        <core:arg type="java.io.InputStream" value="${is}"/>
+                    </core:new>
+                    <core:new var="br" className="java.io.BufferedReader">
+                        <core:arg type="java.io.Reader" value="${isr}"/>
+                    </core:new>
+                    <core:new var="response" className="java.lang.StringBuffer"/>
+                    <core:set var="nextLine" value="${br.readLine()}"/>
+                    <core:while test="${nextLine != null}">
+                        <core:expr value="${response.append(nextLine)}"/>
+                        <core:set var="nextLine" value="${br.readLine()}"/>
+                    </core:while>
+                    <core:expr value="${br.close()}"/>
+                    <core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+                    <core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+                    <core:set var="elJson" value="${jsonElement.getAsJsonObject()}"/>
+                    <gel:log level="INFO">response: ${elJson}</gel:log>
+
+		
+			</core:if>
+	
+
+</core:catch>
+</core:otherwise>
+</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: change name by on leave in task - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

@@ -1,0 +1,355 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="update delivery finish date - Job" code="updateDeliveryFinishDateJOB" version_id="5149186" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: update delivery finish date - Job - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description Project and Feature On going Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5215662" name="Project and Feature" type="stepCustomAction">
+        <page_text>Action Name Action ID ProjectAndFeature Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:files="jelly:com.niku.union.gel.FileTagLibrary" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+		<core:catch var="errorVar">
+			<gel:setDataSource dbId="Niku" var="connect"/>
+		</core:catch>
+		<core:choose>
+			<core:when test="${errorVar != null}">
+				<gel:log level="ERROR">Database connection failed!</gel:log>
+			</core:when>
+			<core:otherwise>
+				<!-- login and create new session -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+			
+					<sql:query dataSource="${connect}" escapeText="false" var="eventData">
+						<![CDATA[
+							SELECT
+								inv.id   AS objectID,
+								inv.name,
+								CASE WHEN COUNT(ot.id) = 1 THEN max(ot.id) END AS taskID,
+								op.delivery_finish_date,
+								CASE
+									WHEN COUNT(ot.id) = 1
+									THEN TO_CHAR((select max(tt.prfinish) from prtask tt where tt.prid = max(ot.id)), 'YYYY-MM-DD"T"HH24:MI:SS')
+									ELSE NULL
+								END AS result,
+								4039 AS proj_term1,
+								inv.odf_object_code AS object
+							FROM INV_INVESTMENTS inv
+							JOIN odf_ca_inv odc
+							  ON odc.id = inv.id
+							JOIN odf_ca_project op
+							  ON op.id = inv.id
+							LEFT JOIN prtask t
+							  ON t.PRPROJECTID = inv.id
+							LEFT JOIN odf_ca_task ot
+							  ON ot.id = t.prid
+							 AND ot.proj_term1 = 4039
+							WHERE inv.ODF_OBJECT_CODE = 'project'
+							  AND inv.is_active = 1
+							  AND ((odc.type_in in ('1','7')
+							  AND op.camtek_proj_stat IN ('initiated','APPROVED','Termination'))
+							  OR 
+							  (
+							  (odc.type_in in ('2')
+							  and (op.cmtk_feature_status in ('1','4'))
+							  ))
+							  )
+							
+							GROUP BY
+								inv.id,
+								inv.name,
+								op.delivery_finish_date
+							HAVING
+								(
+								  COUNT(ot.id) = 1
+								  AND (
+									   op.delivery_finish_date IS NULL
+									OR MAX(CASE WHEN ot.id IS NOT NULL THEN t.prfinish END) IS NULL
+									OR op.delivery_finish_date::date  <> MAX(CASE WHEN ot.id IS NOT NULL THEN t.prfinish::date  END)
+								  )
+								)
+							  OR (COUNT(ot.id) != 1  and op.delivery_finish_date is not null  )
+						]]]]><![CDATA[>
+					</sql:query>
+					<core:catch var="SuperException">	
+				
+					<core:if test="${eventData.getRowCount() != 0 }">
+						<core:forEach var="rowQ" items="${eventData.rows}" indexVar="index">
+						
+							<gel:log>objectID : ${rowQ.objectID} </gel:log>
+						<gel:log>RESULT : ${rowQ.result} </gel:log>
+						<gel:log>RESULT : ${rowQ.object} </gel:log>
+							<!--rest api : PUT object : insert id created of tfs in clarity in object -->
+								<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										{
+										  "d": [
+											{
+											  "p_delivery_finish_date": "${rowQ.result}",
+											  "_internalId": ${rowQ.objectID}
+											
+											}
+										  ]
+										}
+									]]]]><![CDATA[>
+								</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGsonPutProject" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGsonPutProject}</gel:log>
+								<!-- end PUT api -->
+						</core:forEach>		
+					</core:if>
+					
+		</core:catch>
+		
+			
+				<core:if test="${SuperException!=null}">
+					<gel:log level="ERROR">Super Exception -- ${SuperException}</gel:log>
+				</core:if>
+				<soap:invoke endpoint="${XOGURL}/niku/xog" var="LOresult">
+					<soap:message>
+						<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xog="http://www.niku.com/xog">
+							<soapenv:Header>
+								<xog:Auth>
+									<xog:SessionID>${sessionID}</xog:SessionID>
+								</xog:Auth>
+							</soapenv:Header>
+							<soapenv:Body>
+								<xog:Logout/>
+							</soapenv:Body>
+						</soapenv:Envelope>
+					</soap:message>
+				</soap:invoke>
+			</core:otherwise>
+		</core:choose>
+	</gel:script>]]></gel>
+      </action>
+      <action id="5215663" name="On going" type="stepCustomAction">
+        <page_text>Action Name Action ID OnGoing Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:files="jelly:com.niku.union.gel.FileTagLibrary" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<!-- login and create new session -->
+			<gel:parse file="../config/properties.xml" var="properties"/>
+			<util:tokenize delim="/" var="entryUrl">
+				<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+			</util:tokenize>
+			<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+			<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+			<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+			<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+			<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+			<core:set value="${secId.getUserName()}" var="xog_login"/>
+			<core:set value="${secId.getPWD()}" var="xog_password"/>
+			<core:set value="${secId.getSessionId()}" var="sessionID"/>
+			<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+			
+			<!-- תשלוף לי את הערכים שהערך של delivery_finish_date בפיצר
+			הוא שונה הערך שאמור להתקבל בתאריך סיום של משימה במידה ויש רק משימה אחת שהיא Ready For Delivery Feature  
+			אם הערכים שונים תעדכן את הערכים לפי החוקיות
+			במידה והם שווים לא נשלוף אותם בתוצאה. 
+			בנוסף, אם קיימות יותר משתי משימות שעומדות בתנאים, נעדכן את הערך של delivery_finish_date 
+			בערך null
+			במידה והוא לא null.
+			
+			-->
+			<sql:query dataSource="${connect}" escapeText="false" var="eventData">
+                <![CDATA[																											   
+SELECT
+							ot.feat_int AS project_id,
+							CASE
+								WHEN SUM(CASE WHEN ot.proj_term2 = 1 THEN 1 ELSE 0 END) = 1
+								THEN TO_CHAR(MAX(CASE WHEN ot.proj_term2 = 1 THEN t.prfinish END),
+											 'YYYY-MM-DD"T"HH24:MI:SS')
+								ELSE NULL
+							END AS result,
+							CASE
+								WHEN SUM(CASE WHEN ot.proj_term2 = 1 THEN 1 ELSE 0 END) = 1
+								THEN CASE
+									WHEN EXTRACT(DAY FROM MAX(CASE WHEN ot.proj_term2 = 1 THEN t.prfinish END)) < 20
+									THEN TO_CHAR(MAX(CASE WHEN ot.proj_term2 = 1 THEN t.prfinish END), 'Month YYYY')
+									ELSE TO_CHAR(ADD_MONTHS(MAX(CASE WHEN ot.proj_term2 = 1 THEN t.prfinish END), 1), 'Month YYYY')
+								END
+								ELSE NULL
+							END AS release_date
+						FROM odf_ca_task ot
+						JOIN prtask t            ON ot.id = t.prid
+						JOIN INV_INVESTMENTS inv ON inv.id = ot.feat_int
+						JOIN odf_ca_inv oc       ON oc.id = t.prprojectid
+						JOIN odf_ca_project op   ON op.id = ot.feat_int
+						WHERE inv.ODF_OBJECT_CODE = 'project'
+						  AND oc.type_in IN ('3','6')
+						GROUP BY ot.feat_int
+						HAVING NOT (
+							  (
+								SUM(CASE WHEN ot.proj_term2 = 1 THEN 1 ELSE 0 END) = 1
+								AND
+								MAX(CASE WHEN ot.proj_term2 = 1 THEN t.prfinish::date  END)
+								  IS NOT DISTINCT FROM
+								MAX(op.delivery_finish_date::date )
+							  )
+							  OR
+							  (
+								SUM(CASE WHEN ot.proj_term2 = 1 THEN 1 ELSE 0 END) <> 1
+								AND MAX(op.delivery_finish_date) IS NULL
+							  )
+							)
+
+				]]]]><![CDATA[></sql:query>
+			<core:catch var="SuperException">
+				<core:if test="${eventData.getRowCount() != 0 }">
+					<core:forEach var="rowID" items="${eventData.rows}" indexVar="index">
+						<!--rest api : PUT project  -->
+						<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects"/>
+						<gel:log>${restResource}</gel:log>
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+						<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+						<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+						<core:expr value="${restConnection.setDoOutput(true)}"/>
+						<core:set var="restBody" encode="false">
+							   <![CDATA[
+											  {
+												"d": [
+															{
+															  "p_delivery_finish_date": "${rowID.result}",
+															  "p_Release_date_string":"${rowID.release_date}",
+															  "_internalId": ${rowID.project_id}
+															
+															}
+												]
+											  }
+							   ]]]]><![CDATA[></core:set>
+						<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+						<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+							<core:arg type="java.lang.String" value="utf-8"/>
+						</core:invoke>
+						<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+						<core:choose>
+							<core:when test="${restConnection.getResponseCode() == 200}">
+								<gel:log>success : 200 </gel:log>
+								<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+							</core:when>
+							<core:otherwise>
+								<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+								<gel:log>${restConnection.getResponseCode()}</gel:log>
+								<gel:log>${restConnection.getErrorStream()}</gel:log>
+								<gel:log>NOT success </gel:log>
+							</core:otherwise>
+						</core:choose>
+						<core:new var="isr" className="java.io.InputStreamReader">
+							<core:arg type="java.io.InputStream" value="${is}"/>
+						</core:new>
+						<core:new var="br" className="java.io.BufferedReader">
+							<core:arg type="java.io.Reader" value="${isr}"/>
+						</core:new>
+						<core:new var="response" className="java.lang.StringBuffer"/>
+						<core:set var="nextLine" value="${br.readLine()}"/>
+						<core:while test="${nextLine != null}">
+							<core:expr value="${response.append(nextLine)}"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+						</core:while>
+						<core:expr value="${br.close()}"/>
+						<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+						<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+						<core:set var="prjGsonPutProject" value="${jsonElement.getAsJsonObject()}"/>
+						<gel:log level="INFO">result json:${prjGsonPutProject}</gel:log>
+						<!-- end PUT api -->
+					</core:forEach>
+				</core:if>
+			</core:catch>
+			<core:if test="${SuperException!=null}">
+				<gel:log level="ERROR">Super Exception -- ${SuperException}</gel:log>
+			</core:if>
+			<soap:invoke endpoint="${XOGURL}/niku/xog" var="LOresult">
+				<soap:message>
+					<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xog="http://www.niku.com/xog">
+						<soapenv:Header>
+							<xog:Auth>
+								<xog:SessionID>${sessionID}</xog:SessionID>
+							</xog:Auth>
+						</soapenv:Header>
+						<soapenv:Body>
+							<xog:Logout/>
+						</soapenv:Body>
+					</soapenv:Envelope>
+				</soap:message>
+			</soap:invoke>
+		</core:otherwise>
+	</core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: update delivery finish date - Job - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

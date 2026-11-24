@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="test - buggy tasks" code="buggy_tasls" version_id="5179223" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+  <start option="" event="" singleton="false">
+    <condition></condition>
+    <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
+  </start>
+  <objects>Objects There are no objects to display. Continue</objects>
+  <steps>
+    <step id="START">
+      <page_text>Process: test - buggy tasks - Start Step General Step Name Step ID Start Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps There are no referring steps to display. Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Name Description gel Post-conditions Split Type: Serial Parallel Split (AND) Decision Point (XOR) Multiple Choice (OR) Post-conditions will be checked in the order they are listed below. If ... Then Go To Description Finish Continue</page_text>
+      <action id="5246706" name="gel" type="stepCustomAction">
+        <page_text>Action Name Action ID gel Description Notifications Send Notification When step action is performed When step action is in error Send Notification To Notify Owner Custom Script Completion Mode Mark step action complete when script finishes (synchronous) Mark step action complete when script starts (asynchronous) Custom Script</page_text>
+        <gel><![CDATA[<!-- ====================================================================
+  Camtek - TEST: Must-Start-On PUT on the excluded tasks only
+  Purpose: verify the new REST auth (JWT + x-api-ppm-client) and see what
+           Clarity returns for the tasks hardcoded as excluded in the
+           original process (5388948, 5377304, 5388950, 5388050).
+  Does NOT: run the full logic, touch any other task, or submit autoschedule.
+
+  Parameters:
+    test_tasks   comma list of task prid to hit            (the 4 excluded tasks)
+    test_action  SET = Must-Start-On today 08:00 | CLEAR = empty   (SET)
+    dry_run      1 = only log current state, no PUT         (0 - we want the real response)
+    mso_time     time part for SET                          (08:00:00)
+    business_tz  timezone for "today"                       (Asia/Jerusalem)
+==================================================================== -->
+<gel:script xmlns:core="jelly:core"
+            xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
+            xmlns:sql="jelly:sql"
+            xmlns:util="jelly:util"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+
+  <core:catch var="errorVar">
+    <gel:setDataSource dbId="Niku" var="connect"/>
+  </core:catch>
+
+  <core:choose>
+    <core:when test="${errorVar != null}">
+      <gel:log level="ERROR">Database connection failed: ${errorVar}</gel:log>
+    </core:when>
+    <core:otherwise>
+      <core:catch var="logicserror">
+
+        <gel:parameter var="test_tasks"  default="5388948,5377304,5388950,5388050"/>
+        <gel:parameter var="test_action" default="SET"/>
+        <gel:parameter var="dry_run"     default="0"/>
+        <gel:parameter var="mso_time"    default="08:00:00"/>
+        <gel:parameter var="business_tz" default="Asia/Jerusalem"/>
+
+        <!-- same REST auth as added to the main script -->
+        <core:set var="JWT_TOKEN" value="Bearer ***REDACTED***"/>
+        <core:set var="API_CLIENT" value="p123"/>
+
+        <gel:parse file="../config/properties.xml" var="properties"/>
+        <util:tokenize delim="/" var="entryUrl">
+          <gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+        </util:tokenize>
+        <core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+
+        <sql:query dataSource="${connect}" escapeText="false" var="Dates">
+          <![CDATA[
+            SELECT TO_CHAR((now() AT TIME ZONE '${business_tz}')::date, 'YYYY-MM-DD') AS today_iso
+          ]]]]><![CDATA[>
+        </sql:query>
+        <core:set var="todayIso" value="${Dates.rows[0].today_iso}"/>
+
+        <gel:log category="TEST" level="INFO">=== Excluded-tasks REST test | action=${test_action} dry_run=${dry_run} tasks=${test_tasks} business date=${todayIso} ===</gel:log>
+
+        <!-- current state of the test tasks -->
+        <sql:query dataSource="${connect}" escapeText="false" var="Tasks">
+          <![CDATA[
+            SELECT t.prid,
+                   t.prexternalid                         AS task_code,
+                   t.prname,
+                   t.prprojectid,
+                   inv.code                               AS project_code,
+                   t.pristask,
+                   t.prpctcomplete,
+                   t.prstatus,
+                   TO_CHAR(t.prstart,  'YYYY-MM-DD HH24:MI') AS prstart,
+                   TO_CHAR(t.prfinish, 'YYYY-MM-DD HH24:MI') AS prfinish,
+                   TO_CHAR(tv.constraint_mso,  'YYYY-MM-DD HH24:MI') AS mso,
+                   TO_CHAR(tv.constraint_snet, 'YYYY-MM-DD HH24:MI') AS snet,
+                   CASE WHEN EXISTS (SELECT 1 FROM prlock l WHERE l.prrecordid = t.prprojectid) THEN 1 ELSE 0 END AS project_locked,
+                   (SELECT COUNT(*) FROM prdependency d WHERE d.prsucctaskid = t.prid) AS n_pred,
+                   (SELECT COUNT(*) FROM prassignment a WHERE a.prtaskid = t.prid)     AS n_assign
+            FROM prtask t
+            JOIN inv_investments inv ON inv.id = t.prprojectid
+            LEFT JOIN odf_task_v2 tv ON tv.odf_pk = t.prid
+            WHERE t.prid IN (${test_tasks})
+            ORDER BY t.prid
+          ]]]]><![CDATA[>
+        </sql:query>
+        <gel:log category="TEST" level="INFO">Found ${Tasks.rowCount} of the requested tasks</gel:log>
+
+        <core:choose>
+          <core:when test="${test_action == 'SET'}">
+            <core:set var="restBody" encode="false">{"mustStartOnDate": "${todayIso}T${mso_time}"}</core:set>
+          </core:when>
+          <core:otherwise>
+            <core:set var="restBody" encode="false">{"mustStartOnDate": ""}</core:set>
+          </core:otherwise>
+        </core:choose>
+
+        <core:forEach trim="true" items="${Tasks.rows}" var="row">
+
+          <gel:log category="${row.project_code}" level="INFO">BEFORE task ${row.task_code} "${row.prname}" (id ${row.prid}) | isTask=${row.pristask} pct=${row.prpctcomplete} status=${row.prstatus} | start=${row.prstart} finish=${row.prfinish} | MSO=${row.mso} SNET=${row.snet} | preds=${row.n_pred} assignments=${row.n_assign} | project locked=${row.project_locked}</gel:log>
+
+          <core:choose>
+            <core:when test="${dry_run == 1}">
+              <gel:log category="${row.project_code}" level="INFO">SIMULATION - would PUT ${restBody} to /ppm/rest/v1/projects/${row.prprojectid}/tasks/${row.prid}</gel:log>
+            </core:when>
+            <core:otherwise>
+
+              <core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${row.prprojectid}/tasks/${row.prid}"/>
+              <gel:log category="${row.project_code}" level="INFO">PUT ${restBody} -> ${restResource}</gel:log>
+
+              <core:catch var="restErr">
+                <core:new var="restUrl" className="java.net.URL">
+                  <core:arg type="java.lang.String" value="${restResource}"/>
+                </core:new>
+                <core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+                <core:expr value="${restConnection.setRequestProperty('Authorization', JWT_TOKEN)}"/>
+                <core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', API_CLIENT)}"/>
+                <core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+                <core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+                <core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+                <core:expr value="${restConnection.setConnectTimeout(15000)}"/>
+                <core:expr value="${restConnection.setReadTimeout(60000)}"/>
+                <core:expr value="${restConnection.setDoOutput(true)}"/>
+
+                <core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+                <core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+                  <core:arg type="java.lang.String" value="utf-8"/>
+                </core:invoke>
+                <core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+                <core:expr value="${restOs.close()}"/>
+
+                <core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+
+                <!-- read whichever stream exists -->
+                <core:choose>
+                  <core:when test="${httpCode == 200}">
+                    <core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+                  </core:when>
+                  <core:otherwise>
+                    <core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+                  </core:otherwise>
+                </core:choose>
+                <core:set var="respText" value=""/>
+                <core:if test="${is != null}">
+                  <core:new var="isr" className="java.io.InputStreamReader">
+                    <core:arg type="java.io.InputStream" value="${is}"/>
+                  </core:new>
+                  <core:new var="br" className="java.io.BufferedReader">
+                    <core:arg type="java.io.Reader" value="${isr}"/>
+                  </core:new>
+                  <core:new var="sb" className="java.lang.StringBuffer"/>
+                  <core:set var="nextLine" value="${br.readLine()}"/>
+                  <core:while test="${nextLine != null}">
+                    <core:expr value="${sb.append(nextLine)}"/>
+                    <core:set var="nextLine" value="${br.readLine()}"/>
+                  </core:while>
+                  <core:expr value="${br.close()}"/>
+                  <core:set var="respText" value="${sb.toString()}"/>
+                </core:if>
+
+                <core:choose>
+                  <core:when test="${httpCode == 200}">
+                    <gel:log category="${row.project_code}" level="INFO">RESULT task ${row.task_code} (id ${row.prid}): HTTP 200 OK | response=${respText}</gel:log>
+                  </core:when>
+                  <core:otherwise>
+                    <gel:log category="${row.project_code}" level="ERROR">RESULT task ${row.task_code} (id ${row.prid}): HTTP ${httpCode} | response=${respText}</gel:log>
+                  </core:otherwise>
+                </core:choose>
+              </core:catch>
+
+              <core:if test="${restErr != null}">
+                <gel:log category="${row.project_code}" level="ERROR">EXCEPTION task ${row.task_code} (id ${row.prid}): ${restErr}</gel:log>
+              </core:if>
+
+              <!-- re-read MSO to confirm what actually got stored -->
+              <sql:query dataSource="${connect}" escapeText="false" var="After">
+                <![CDATA[
+                  SELECT TO_CHAR(tv.constraint_mso, 'YYYY-MM-DD HH24:MI') AS mso
+                  FROM odf_task_v2 tv WHERE tv.odf_pk = ?
+                ]]]]><![CDATA[>
+                <sql:param value="${row.prid}"/>
+              </sql:query>
+              <gel:log category="${row.project_code}" level="INFO">AFTER task ${row.task_code} (id ${row.prid}): MSO=${After.rows[0].mso} (was ${row.mso})</gel:log>
+
+            </core:otherwise>
+          </core:choose>
+        </core:forEach>
+
+        <gel:log category="TEST" level="INFO">=== Done ===</gel:log>
+
+      </core:catch>
+      <core:if test="${logicserror != null}">
+        <gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+      </core:if>
+    </core:otherwise>
+  </core:choose>
+</gel:script>]]></gel>
+      </action>
+    </step>
+    <step id="FINISH">
+      <page_text>Process: test - buggy tasks - Finish Step General Step Name Step ID Finish Status Validated Description Raise a Warning After [--Select--] Days Weeks Months Years Milestone Referring Steps Start Pre-conditions Join Type: None Rendezvous (AND) Merge (XOR) Wait and Merge Multithread First in Line There is no precondition to display. Notifications Send Notification When step is started When step is completed When step is in error Send Notification To Notify Owner Escalation There is no escalation rule setup to display. Actions Actions are not set. Continue</page_text>
+    </step>
+  </steps>
+</process>

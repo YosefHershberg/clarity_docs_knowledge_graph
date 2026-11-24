@@ -31,7 +31,7 @@ Terms as used in the spec *ניהול פיצ'רים - קמטק*, in process name
 | אבן דרך | milestone | `Milestone = Yes` |
 | תת-משימה | child task | task nested under a hammock |
 | גאנט | Gantt | the task list of a project |
-| העברת הגאנט לערסל | move Gantt to On Going | *Move Gant to On Going* |
+| העברת הגאנט לערסל | move Gantt to On Going | [[Move Gant to On Going]] |
 | החזרת הערסל לבית | return home | *Move project feature to Non Active and create tasks* |
 | השלמה | completion (100 %) | `prpctcomplete = 100` |
 | אחוז השלמה | % complete | |
