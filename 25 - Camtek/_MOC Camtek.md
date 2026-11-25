@@ -30,6 +30,7 @@ Camtek (semiconductor inspection equipment, Israel) runs Clarity SaaS with a hea
 |---|---|---|
 | "What does process **X** do / what starts it?" | `Processes/<X>.md` — find it with Grep on the name or code over `25 - Camtek/Processes/` | its *Can be started by* / *Can start* links; the exact code only if needed: `GEL Scripts/<X>.gel.xml` |
 | "What happens when attribute **Y** changes?" / "Who writes **Y**?" | [[Attribute Trigger Index]] (search the attribute id, e.g. `move_yn`, `cmtk_feature_status`) | the linked process notes; narrative in [[Trigger Map]] |
+| "What does process / job **X** start?" / "What can start **X**?" / "Why didn't **X** start after **Y** ran?" | [[Process Trigger Graph]] (reverse view, bugs, open questions) | [[Process Trigger Graph - By Writer]] for the condition of each edge; [[Process Trigger Graph - Blocked]] for why an edge cannot fire |
 | "Why didn't TFS / Azure DevOps update?" | [[Trigger Map#2. The gate flags]] (`admin_tfs`, `flegtfs`, `move_yn`) | [[TFS Integration]] |
 | "How does a feature move into / out of On Going?" | [[On Going Feature Project]] | [[Move Gant to On Going]], [[Move project feature to Non Active and create tasks - JOB]] |
 | "Which stage of the spec (ניהול פיצ'רים) is this?" | [[Feature Lifecycle]] (stages A–G) | process notes carry `prd_stage:` in frontmatter |
@@ -51,6 +52,7 @@ Grep recipes over `25 - Camtek/Processes/` (frontmatter is one line per field):
 
 ## Reference
 - [[Attribute Trigger Index]] — reverse index: attribute → watching processes, event-raising writers, silent SQL writers.
+- [[Process Trigger Graph]] — every process → process and job → process start (472 edges checked against the code, 2026-11-25), plus the bugs and open questions the check found. Detail: [[Process Trigger Graph - By Writer]], [[Process Trigger Graph - Blocked]].
 - [[GEL Script Index]] — one row per exported process (158) linking to its process note in `Processes/`.
 - [[Camtek Data Model]] — every custom attribute on Project and Task with attribute IDs, all lookups with value IDs, the custom objects (Features templates, Commitment Date).
 - [[TFS Integration]] — Clarity ⇄ Azure DevOps field mappings, sync rules, loop guards.
@@ -58,7 +60,6 @@ Grep recipes over `25 - Camtek/Processes/` (frontmatter is one line per field):
 - [[Custom Autoschedule]] — the eight preparation steps and schedules per investment type.
 - [[Task Completion and Actuals]] — ETC → Camtek Actual logic on 100 % completion.
 - [[Camtek Glossary]] — Hebrew ⇄ English terms used in the spec and in process names.
-
 ## Files
 - `Processes/*.md` — one note per process (158): trigger, start condition, can-be-started-by, can-start, silent SQL writes, what each action does, agent-reported issues.
 - `GEL Scripts/*.gel.xml` — the raw dev export per process (start options, steps, post-conditions, full GEL). Secrets are `***REDACTED***`. Large; read only when exact code is needed. `GEL Scripts/_Scheduled Jobs.xml` holds every job's cron.

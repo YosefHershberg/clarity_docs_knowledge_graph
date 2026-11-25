@@ -56,7 +56,7 @@ Consequences:
 | Machine Type `machine_type`, `type_in = Feature` | [[Machine type update from project object]] → REST-writes `p_machine_type` on every task ⚡ | UI |
 | Ready For QA `ready_for_qa`, Feature, active | [[update qa in tasks in on going]] → REST-writes `p_ready_for_qa_task` on hammock tasks ⚡ | UI · [[Ready For QA - JOB]] ⚡ |
 | Feature Type `feature_type` crossing the CMM ⇄ non-CMM boundary, active, `tfs_num` filled | [[Move feature and task when change Feature Type]] → `copyTasksTo` the other master, DELETE from the old one | UI |
-| Population of the Validation - AI `population_of_va` → YES/NO | [[Population of the Validation - AI]] | UI. [[Population of the Validation - JOB]] writes `'1'/'2'` by REST and `'0'` by SQL — **never 'YES'/'NO'**, so the JOB does not start the AI process |
+| Population of the Validation - AI `population_of_va` → YES/NO | [[Population of the Validation - AI]] | UI. [[Population of the Validation - JOB]] writes `'1'/'2'` by REST and `'0'` by SQL — never the strings 'YES'/'NO'. **Open:** if `population_of_va` is a lookup with 1 = YES, 2 = NO, the JOB *does* start the AI process (see [[Process Trigger Graph#3. Open questions]]) |
 
 ## 4. Trigger table — tasks
 
@@ -80,7 +80,7 @@ Consequences:
 2. **TFS status comes back** — [[Change status from TFS to clatiry task of project On Going- JOB]] (every 10 min) closes `admin_tfs` by SQL, PUTs status / % / dates ⚡, re-opens `admin_tfs`. The outbound *v3* trigger is muted, but the % change still starts [[update actual by pct complete V2]] (inferred) and the *Population of the Validation … On Going* pair; their own REST writes (status, finish) then reach the *v3* trigger with `admin_tfs` re-opened, so the work item is updated a second time from Clarity.
 3. **Activate a feature** — UI sets Feature Status = Active → [[Move Gant to On Going]] (sets `move_yn = true` first, then builds the hammock and `copyTasksTo` the master). Because `move_yn` is already 1 when the copies are created, [[create task - tfs project type feature]] does not fire; [[create task - tfs project type On going]] does not fire either (copies carry `tfs_tasknum`).
 4. **Feature becomes In Progress** — [[Change feature status in project by prcompleate on going - JOB]] and *Update project feature from task summery … -JOB* both write status 3 ⚡ → chain 1's fan-out (name milestones, TFS state, hammock copies, one TFS update per task).
-5. **Autoschedule** — *Autoschedule on All in Going / cmm*: SQL `flegtfs = 0` → push TFS dates → autoschedule → sleep → SQL `flegtfs = 1`. Task date changes made by the autoschedule raise events while the gate is closed, so Azure DevOps keeps the **pre-schedule** dates until the next manual edit. [[Autoschedule on All Projects]] has no such gate (regular projects have no TFS triggers).
+5. **Autoschedule** — *Autoschedule on All in Going / cmm*: SQL `flegtfs = 0` → push TFS dates → autoschedule → sleep → SQL `flegtfs = 1`. Task date changes made by the autoschedule raise events while the gate is closed, so Azure DevOps keeps the **pre-schedule** dates until the next manual edit. [[Autoschedule on All Projects]] has no such gate. That is harmless for type 1 (Project), which no TFS trigger watches, but the job selects `type_in in ('1','7')`, and **SW Project (7)** tasks are watched by [[Update task - tfs project type feature new triger v3]]. Every rescheduled SW Project task that has a TFS number is therefore pushed to Azure DevOps, twice a day (inferred from the code and the condition, 2026-11-25; not yet confirmed from process instances). See [[#7. What each scheduled job starts]].
 6. **Self-retrigger risks** — five auto-start processes have **no start condition** and run on every event of their object: [[create action item on project 1.3]] (Project update — and it REST-writes the project, `p_test_resources`), [[שליחת התראה למשתמשים בסיום פרויקט]] (Project update), [[Prototype order]], [[samples attribute]], [[priority attribute in risk object - triger risk]] (create). [[Open New Project case 1.2]] has an empty condition for both create and update.
 
 ## 6. Schedules
@@ -107,6 +107,37 @@ Cron expressions are stored on each *Execute a Process* job (`_Scheduled Jobs.xm
 
 Full job list: [[Process and Job Catalog#E. Scheduled jobs]].
 
+## 7. What each scheduled job starts
+
+Checked 2026-11-25 for every job that runs daily (job Scheduled, process Active): the job's writes (GEL) against the full start condition of every process that watches them. Times are local (cron − 9 h). ⚡ = event-raising write.
+
+### Jobs that start other jobs
+| Job | Starts |
+|---|---|
+| [[Autoschedule on All Projects]] (20:00, 03:00) · [[Autoschedule on All in Going]] (00:00) · [[Autoschedule on All in Going cmm]] (02:00) | Clarity's own **Autoschedule** job, one per project, via OData `SubmitAutoscheduleJobFast`. Whether that job's date changes raise process events is not confirmed. |
+
+The autoschedule runs leave projects locked; the Unlock jobs (00:30, 02:15, 04:30, 21:30) and [[שחרור נעילת כל הפרויקטים - JOB]] (05:10) are timed right after them. They delete `PRLOCK` rows by SQL and start nothing. No script starts another *Execute a Process* job directly; [[process daily report]] only reads `bpm_run_processes`.
+
+### Jobs that start processes
+| Job (local) | Event-raising write | Processes that start |
+|---|---|---|
+| [[Change status from TFS to clatiry task of project On Going- JOB]] (every 10 min) | task status, % complete, dates ⚡ (inside `admin_tfs = 0`) | the outbound *v3* is muted; 100 % starts [[update actual by pct complete V2]] and the *Population of the Validation … On Going* pair, whose own writes then reach *v3* with the gate open (chain 2) |
+| [[Change feature status in project by prcompleate on going - JOB]] (01:00, 04:00, 07:00) · [[Update project feature from task summery project On Going -JOB]] (19:50) | Feature Status → 3 / 2 ⚡ | [[Update name millstone when change feature status]], [[TFS update project type feature and change name &status task v1]], [[Update feature properties for task in On Going]] → one *Update task - tfs … On going v3* per hammock task. [[Move Gant to On Going]] is blocked (`move_yn = 1`) |
+| [[Update milestone on in Going and CMM]] (04:30 stored) | Feature → Completed (4), milestone 100 % ⚡ | same fan-out as above, plus [[Turn on_off Ready For Customer by complete attribute|Turn on/off Ready For Customer]] (On Going CMM) — chain 1 |
+| [[Move project feature to Non Active and create tasks - JOB]] (03:00) | `copyTasksTo` back, deletes, % / start, then `move_yn = 0` last ⚡ | task triggers on % / start; the copies do **not** start [[create task - tfs project type feature]] (parent still `move_yn = 1`). Its guard tests the undefined `projectFrom`; GEL's lenient JEXL evaluates it as `null != 0` = true, so the guard is a no-op and the loop always runs |
+| [[Commitment date -JOB]] (21:12) | task `commitment_date` on On Going (3/6) tasks ⚡ | [[Update task - tfs project type On going new trigert v3]], one per changed task |
+| [[Ready For QA - JOB]] (17:42) | project `ready_for_qa` ⚡ | [[update qa in tasks in on going]] → one *v3* per hammock task |
+| [[Population of the Validation - JOB]] (17:30) | `valid_ready`, task % ⚡ | [[Update feature properties for task in On Going]] (only `move_yn = 1`), the milestone reset 100 % → 0 % starts [[process complete task report - mail for us]]. [[Population of the Validation - AI]] only if `population_of_va` is a lookup (open question) |
+| [[update delivery finish date - Job]] (08:20, 13:20) | `delivery_finish_date`, `release_date_string` ⚡ | [[Mail to manager project Delivery Finish date]] (type Project, date later), [[TFS update project type feature and change name &status task v1]] (features with TFS number) |
+| [[Change complete to 100 in On Leave tasks - JOB]] (03:56) | % = 100 on Team Investment (`cmn_team_inv`) tasks ⚡ | [[update actual by pct complete V2]] only (it has its own `cmn_team_inv` branch); every other % watcher needs a Project / Features parent, an On Going type, a Mark, Ready For Delivery or Baseline Auto Save |
+| [[update actual by pct complete - ALL]] (Sun–Fri 05:45) | task status ⚡ | *v3* TFS triggers |
+| [[Autoschedule on All Projects]] (20:00, 03:00) | task must-start / finish / duration ⚡, **no gate** | [[Update task - tfs project type feature new triger v3]] for **SW Project (7)** tasks with a TFS number (see chain 5) |
+| [[Autoschedule on All in Going]] / *cmm* | task dates ⚡ inside `flegtfs = 0` | muted (chain 5) |
+
+### Jobs that start nothing
+- Event writes nobody watches, or no match: [[Add Icon Task When Critical - JOB]] (renames type-1 tasks only; no TFS trigger watches type 1), [[Feature Size of project New- JOB]], [[Update Assigned Resources by Camtek Investment Type]] and *… Retro -V2*, [[Update original delivery finish date - job]], [[Update delivery finish date- tifuli]], [[process daily report]].
+- SQL only: [[Cross Dependency Count Field]], [[Delivery Deviation and Delivery Compliance - job]], [[Is Above Threshold risk]], [[Sum Etc Feature]], [[Update original etc by ETC]], [[Update predecssor_]], [[priority attribute in task object - tifuli]], the Unlock jobs.
+
 ## Verified findings
 Checked by hand in the XML (2026-11-24):
 - [[Move Gant to On Going]] has **two** scripts: *Type Active* and *Copy reopened* (reopen branch); see [[On Going Feature Project]].
@@ -117,4 +148,6 @@ Checked by hand in the XML (2026-11-24):
 - [[reset_psw]] (Active, on demand) runs `UPDATE cmn_sec_users SET pwd = admin's pwd, salt = admin's salt` for other users — a dev-only tool that must never reach prod.
 - Azure DevOps is called with a hard-coded `Authorization: Bearer <key>` in 37 places (not Basic, not a parameter); several processes also carry a Clarity REST API JWT as a parameter default, and four scripts carry a literal UI session id. All redacted in the vault copies — **rotate them**.
 
-Related: [[GEL Script Index]] · [[GEL Script Index]] · [[Feature Lifecycle]] · [[On Going Feature Project]] · [[TFS Integration]] · [[Process and Job Catalog]]
+Full verified edge list (every process → process and job → process start, with conditions, bugs and open questions): [[Process Trigger Graph]] · [[Process Trigger Graph - By Writer]] · [[Process Trigger Graph - Blocked]].
+
+Related: [[GEL Script Index]] · [[Attribute Trigger Index]] · [[Feature Lifecycle]] · [[On Going Feature Project]] · [[TFS Integration]] · [[Process and Job Catalog]]
