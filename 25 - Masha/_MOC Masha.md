@@ -1,0 +1,64 @@
+---
+title: Masha Overview (MOC)
+tags:
+  - masha
+  - MOC
+aliases:
+  - Masha
+  - Masha MOC
+  - מש"א
+canonical: true
+client: masha
+source: spec
+verified: false
+audience: dev
+domain: client
+---
+
+# Masha (מש"א): Client Configuration Map
+
+Client-specific notes for מש"א. They describe *this client's* setup, not Clarity product behaviour. General product knowledge is in folders `01`–`24`.
+
+> [!warning] Nothing here is verified in an environment yet
+> Everything recorded so far comes from one spec document and describes what is **to be built**. Do not assume an object, attribute or process exists in dev or prod until it has been checked there.
+
+## Source labels
+
+| Label | Meaning |
+|---|---|
+| **spec** | From a document |
+| **dev** / **prod** | Verified in that environment |
+| **told by Yosef** | Said by Yosef in the project |
+
+If they conflict, the verified environment wins, and the conflict is recorded.
+
+## Notes
+
+| Note | Content |
+|---|---|
+| [[Masha Forms Data Model]] | Objects, attribute IDs, status lookup values, UI rules |
+| [[Masha Form Creation Process]] | `Create_form_per_task`: from a task to a form, its signers and a link |
+| [[Masha Signature Rounds]] | `Sign_for_test` and `Sign_for_prod`: signatures, handler, completion |
+| [[Masha Forms Open Questions]] | Contradictions and gaps in the spec. **Read before building** |
+
+## How projects are organised (source: spec)
+
+- One parent project per year, named after the year (for example `2026`).
+- Under it, one sub-project per system per year (for example "מערכת בטיחות 2026"), holding all of that system's tasks.
+- Some tasks get a form (טופס). Some get none, and some get several.
+- The parent task of a task is called ערסל in the form ("שם ערסל").
+
+## Client facts not known yet
+
+| Fact | Status |
+|---|---|
+| Clarity version | unknown |
+| SaaS or on-prem | unknown (decides whether [[Calling REST from GEL]] applies) |
+| Database type | unknown |
+| Environments and URLs | unknown. The spec's sample link uses the host `app.proceed-ppm.com`; the spec does not say whose environment that is |
+
+## Source documents
+
+| Document | Dates | Covers |
+|---|---|---|
+| "משא תיאור פיתרון 1" (Word), received 2026-12-22 | Form creation: 26.7.26. Signature rounds: 14.12.26 | Forms, signature rounds, form closing |

@@ -1,0 +1,67 @@
+---
+title: Masha Form Creation Process
+tags:
+  - masha
+  - process
+aliases:
+  - Create_form_per_task
+  - יצירת טופס ממשימה
+canonical: true
+client: masha
+source: spec
+verified: false
+audience: dev
+domain: client
+---
+
+# Masha Form Creation Process
+
+Source: **spec** ("משא תיאור פיתרון 1", section dated 26.7.26). Not built or verified as far as these notes know. Attribute details are in [[Masha Forms Data Model]]; Q numbers refer to [[Masha Forms Open Questions]].
+
+| | |
+|---|---|
+| Process name | יצירה אוטומטית של טופס ממשימה |
+| Process ID | `Create_form_per_task` |
+| Trigger | Task `create_forms` changes from 0 to 1 |
+
+## Part A: create the form
+
+1. Create a row in `forms_masha`.
+2. Copy the values:
+
+| From | Attribute | To `forms_masha` |
+|---|---|---|
+| Task | `prname` | `name` |
+| Task | `phase_task_name` | `Phase_name` |
+| Task | `project_name` | `Proj_name` |
+| Project | `System_code` | `System_code_masha` |
+
+3. Set task `forms_exist` to 1 (כן).
+4. Set `created_form_by` to the resource who changed `create_forms`, taken from the audit.
+5. Add a link in the task's Links tab:
+   - URL: the Details page of the new form.
+   - Name: task name + "טופס" + a running number starting at 01.
+6. Set task `create_forms` back to 0.
+
+The form name holds only the task name, because the `name` length limit leaves no room to add the parent task. That is why the parent task and project have their own attributes.
+
+A separate note in the spec asks for a process that fills `analyst_name` and `developer_name` from the task's assignments, by primary role (`adam_2` = analyst, `adam_1` = developer). The numbered steps never do this (Q8).
+
+## Part B: build the signer list
+
+7. Find the resources assigned to the task.
+8. Create one `signatures` row per resource, with the resource in `sign_name`.
+9. Compare `created_form_by` with the signers. If the creator is there, do nothing. If not, **add** the creator as a signer. The step is titled "make sure the creator is not required to sign", which is the opposite (Q1).
+10. Remove duplicate signers, keeping the last occurrence of each name. Never delete the row marked as last signer.
+
+The mapping table that follows the steps lists different sources for `sign_name` (Q2):
+
+| From | Attribute | To `signatures` |
+|---|---|---|
+| Project | שם המנתח (no ID) | `sign_name` |
+| Project | שם המפתח (no ID) | `sign_name` |
+| `forms_masha` | `created_form_by` | `sign_name` |
+| סבבי חתימות | `sign_name` | `sign_name` |
+| סבבי חתימות | `last_sign` | `last_sign` |
+
+The next stage is in [[Masha Signature Rounds]].

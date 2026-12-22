@@ -84,6 +84,12 @@ Welcome to the Broadcom Clarity PPM 16.4.1 documentation knowledge graph. This v
 
 ---
 
+## Client Configurations
+
+- [[_MOC Masha]] — **מש"א (Masha)**: task forms (`forms_masha`), signature rounds for test and prod. Client-specific; from the spec, not yet verified in an environment.
+
+---
+
 ## Source Documentation
 
 - [[_MOC - Source Documentation]] — Full-text PDF extraction: 56 markdown files covering all 5057 pages of the official Clarity 16.4.1 documentation

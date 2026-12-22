@@ -38,6 +38,7 @@ The vault uses **numbered folders** (`01` - `22`) sorted by learning priority. E
 | `22 - Release Info/`             | Release notes, compatibility, accessibility                           | Admin            |
 | `23 - Source Documentation/`     | Raw PDF extraction (NOT for retrieval — development reference only)   | Internal         |
 | `24 - Database Schema/`          | Per-table notes, ERD subject-area MOCs, FK graph, SQL joining recipes | Developer (SQL)  |
+| `25 - Masha/`                    | CLIENT config: מש"א task forms, signature rounds, custom objects      | Consultant (Masha) |
 | `Tags and Concepts/`             | Cross-cutting concept notes (Canvas, OBS, etc.)                       | Everyone         |
 
 ## How to Navigate
@@ -77,7 +78,8 @@ Notes use these tag prefixes:
 ## For AI Agents
 
 ### Retrieval Scope
-- **ONLY retrieve from folders `01` through `22`, `24 - Database Schema/`, and `Tags and Concepts/`** — these are curated, canonical notes.
+- **ONLY retrieve from folders `01` through `22`, `24 - Database Schema/`, `25 - Masha/`, and `Tags and Concepts/`** — these are curated, canonical notes.
+- **`25 - Masha/` is client-specific, not product documentation.** For questions about מש"א (keywords: Masha, משא, טופס / טפסים, חתימות, `forms_masha`, `signatures`, `Create_form_per_task`, `Sign_for_test`, `Sign_for_prod`), start at `[[_MOC Masha]]`. For how this client's system is set up, these notes win over the general ones. Check each note's source label (spec, dev, prod, told by Yosef), and read `[[Masha Forms Open Questions]]` before building anything on forms.
 - **NEVER retrieve from `23 - Source Documentation/`** — this folder contains raw PDF extractions used only for building the knowledge graph. It is not optimized for retrieval and will waste tokens.
 - Notes with `canonical: true` in frontmatter are the authoritative source. If a curated note and a source doc cover the same topic, always prefer the curated note.
 
