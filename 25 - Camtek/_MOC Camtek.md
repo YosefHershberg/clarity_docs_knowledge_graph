@@ -24,6 +24,15 @@ Camtek (semiconductor inspection equipment, Israel) runs Clarity SaaS with a hea
 > - **Azure DevOps ("TFS")**: org `AzCamtek`, project `Falcon` — `https://dev.azure.com/AzCamtek/Falcon`
 > - Implementation partner account: **PPM Proceed** (creator of most processes). Camtek admins seen: Amit Shinar, Maya Dagan.
 
+> [!info] Clarity version
+> **16.5.0** in dev (Classic UX build `16.5.0.1768 01 212`, Modern UX build `16.5.0.768`). Source: **dev**, About screen, 2026-12-22. The prod version has not been checked.
+
+> [!warning] The product notes describe 16.4.1
+> Folders `01`–`24`, including the table notes, are based on Clarity 16.4.1, one release behind Camtek's dev. For anything version-sensitive, check the table, column or endpoint in dev first.
+
+> [!info] REST from GEL is allowed
+> Use [[Calling REST from GEL]] (internal admin session) for Camtek, although Camtek is SaaS and that note says on-prem only. Source: **told by Yosef**, 2026-12-22. It is already the pattern in 139 of the 158 exported dev scripts.
+
 ## How to answer a Camtek question (retrieval guide)
 
 | Question shape | Open first | Then |
