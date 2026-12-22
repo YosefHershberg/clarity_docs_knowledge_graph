@@ -19,8 +19,8 @@ domain: client
 
 Client-specific notes for מש"א. They describe *this client's* setup, not Clarity product behaviour. General product knowledge is in folders `01`–`24`.
 
-> [!warning] Nothing here is verified in an environment yet
-> Everything recorded so far comes from one spec document and describes what is **to be built**. Do not assume an object, attribute or process exists in dev or prod until it has been checked there.
+> [!warning] Mostly unverified
+> Almost everything here comes from one spec document. The exceptions are listed under "Seen in the environment" in [[Masha Form Creation Process]]. Do not assume anything else exists until it has been checked.
 
 ## Source labels
 
@@ -55,7 +55,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | Clarity version | unknown |
 | SaaS or on-prem | unknown (decides whether [[Calling REST from GEL]] applies) |
 | Database type | unknown |
-| Environments and URLs | unknown. The spec's sample link uses the host `app.proceed-ppm.com`; the spec does not say whose environment that is |
+| Environments and URLs | `https://app.proceed-ppm.com` (told by Yosef, 2026-12-22; same host as the spec's sample link). Whether it counts as dev or prod is not confirmed. It also holds objects unrelated to מש"א, so do not assume everything there belongs to this client |
 
 ## Source documents
 
