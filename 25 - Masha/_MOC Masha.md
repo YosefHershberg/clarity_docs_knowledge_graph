@@ -20,7 +20,7 @@ domain: client
 Client-specific notes for מש"א. They describe *this client's* setup, not Clarity product behaviour. General product knowledge is in folders `01`–`24`.
 
 > [!warning] Mostly unverified
-> Almost everything here comes from one spec document. The exceptions are listed under "Seen in the environment" in [[Masha Form Creation Process]]. Do not assume anything else exists until it has been checked.
+> Almost everything here comes from one spec document. The exceptions are [[Masha Database Columns]] and "Seen in the environment" in [[Masha Form Creation Process]]. Do not assume anything else exists until it has been checked.
 
 ## Source labels
 
@@ -37,6 +37,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | Note | Content |
 |---|---|
 | [[Masha Forms Data Model]] | Objects, attribute IDs, status lookup values, UI rules |
+| [[Masha Database Columns]] | Real columns of the form, signature, task, project and audit tables |
 | [[Masha Form Creation Process]] | `Create_form_per_task`: from a task to a form, its signers and a link |
 | [[Masha Signature Rounds]] | `Sign_for_test` and `Sign_for_prod`: signatures, handler, completion |
 | [[Masha Forms Open Questions]] | Contradictions and gaps in the spec. **Read before building** |
@@ -54,7 +55,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 |---|---|
 | Clarity version | unknown |
 | SaaS or on-prem | unknown (decides whether [[Calling REST from GEL]] applies) |
-| Database type | unknown |
+| Database type | SQL Server, inferred from column types Yosef pasted on 2026-12-23 |
 | Environments and URLs | `https://app.proceed-ppm.com` (told by Yosef, 2026-12-22; same host as the spec's sample link). Whether it counts as dev or prod is not confirmed. It also holds objects unrelated to מש"א, so do not assume everything there belongs to this client |
 
 ## Source documents

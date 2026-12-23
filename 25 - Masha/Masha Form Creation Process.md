@@ -36,7 +36,7 @@ Source: **spec** ("משא תיאור פיתרון 1", section dated 26.7.26). Wh
 | Task | `project_name` | `Proj_name` |
 | Project | `System_code` | `System_code_masha` |
 
-3. Set task `forms_exist` to 1 (כן).
+3. Set task `forms_exist` (database column: `forms_exsist`) to 1 (כן).
 4. Set `created_form_by` to the resource who changed `create_forms`, taken from the audit.
 5. Add a link in the task's Links tab:
    - URL: the Details page of the new form.
@@ -70,7 +70,7 @@ The next stage is in [[Masha Signature Rounds]].
 
 Source: **viewed in the UI of `app.proceed-ppm.com`**, 2026-12-22, read-only. The checkbox was not ticked, and the process definition was not opened.
 
-- The Task fields "צור טופס" and "האם קיים טופס" exist. Attribute IDs were not checked.
+- The Task fields "צור טופס" and "האם קיים טופס" exist. Their columns are `create_forms` and `forms_exsist`, see [[Masha Database Columns]].
 - "צור טופס" is a checkbox in the task Details panel on a project's own **Tasks** tab (seen in project `PRO00000255`). It was not in the Details panel of the global Tasks page.
 - The object "טפסים - מש"א" exists, with 7 rows. In the modern UI its path is `custFormsMashas`.
 - Task `TA00002729` has a link named task name + "טופס 01" in its Links tab, which matches step 5. A form with the same task name exists (`FRM00000002`, status פתיחה, created 21.12.2026), with the project name filled. The link's target was not opened.

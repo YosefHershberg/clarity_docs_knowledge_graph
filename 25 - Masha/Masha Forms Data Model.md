@@ -20,6 +20,8 @@ domain: client
 
 Source for the whole note: **spec** ("משא תיאור פיתרון 1", received 2026-12-22). Not verified in dev or prod. IDs keep the spec's spelling, including inconsistent letter case; check the real IDs in Studio before using them in code.
 
+Real column names are in [[Masha Database Columns]], which wins over this note where they differ.
+
 Open points are marked **Q1**, **Q2** and so on, and listed in [[Masha Forms Open Questions]].
 
 ## 1. Objects
@@ -42,7 +44,7 @@ The sample form URL in the spec is `/pm/#/customobjects/custFormsMashas/5001000/
 | Label | ID | Type | Notes |
 |---|---|---|---|
 | צור טופס | `create_forms` | Boolean | Trigger of [[Masha Form Creation Process]]; reset to 0 at the end |
-| האם קיים טופס | `forms_exist` | Lookup | 1 = כן, 2 = לא. Locked for users. Lookup ID not given |
+| האם קיים טופס | `forms_exist` (database column: `forms_exsist`) | Lookup | 1 = כן, 2 = לא. Locked for users. Lookup ID not given |
 | Name | `prname` | String | Stock task name, see [[PRTASK]] |
 | Investment Name | `project_name` | String | |
 | Phase Name | `phase_task_name` | String | Name of the parent task |
