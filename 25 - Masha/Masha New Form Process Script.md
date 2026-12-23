@@ -35,7 +35,9 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 - The creator comes only from the audit (told by Yosef, 2026-12-23: no fallback to the process initiator). With no audit entry, the form's creator stays empty and nobody is added as creator.
 - The box is unticked at the end even if a call failed. `forms_exsist` is set to '1' only if a form was created.
 - The link number continues from the highest "טופס NN" on the task. Long task names are cut to 70 characters in the link name only.
-- Not set: blueprint, `analyst_name`, `developer_name`, `last_sign`.
+- The form is created from the template with ID (code) `1`, "תבנית טופס" (told by Yosef, 2026-12-23), using `POST /copyFromTemplate/custFormsMashas/{template internal ID}`. This is the call Clarity's own "New from Template" button makes, read from the client code on app.proceed-ppm.com; it is not in the public REST documentation, so recheck it after an upgrade. If no template is found, nothing is created and the box is unticked.
+- Fields the script doesn't send keep the template's values. On 2026-12-23 the template itself held status "בהעברה לטסט", "הועבר לטסט" ticked and a test handler, so new forms are expected to start with them unless the template is cleaned.
+- Not set by the script: blueprint (expected from the template), `analyst_name`, `developer_name`, `last_sign`.
 
 ## Script
 
@@ -44,7 +46,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   Process : create_form_from_task
   Object  : Task. Auto-start on Update: create_forms = 1 and previous value = 0
 
-  1. Create a form (forms_masha) from the task
+  1. Create a form (forms_masha) from the form template, filled with the task's details
   2. Add signers (signatures): assigned resources + the form creator, no duplicates
   3. Add a link to the form in the task's Links tab
   4. Untick create_forms, and set forms_exsist = 1 if a form was created
@@ -64,10 +66,12 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   <!-- Settings: fixed values, edit them here when moving to another environment
        base_url : address users open in the browser, used in the link to the form
        rest_url : REST address as seen from the Clarity server itself
-       api_user : Clarity user that the REST calls run as -->
+       api_user : Clarity user that the REST calls run as
+       template_code : ID (code) of the form that is used as the template -->
   <core:set var="base_url" value="https://app.proceed-ppm.com"/>
   <core:set var="rest_url" value="http://localhost/ppm/rest/v1"/>
   <core:set var="api_user" value="admin"/>
+  <core:set var="template_code" value="1"/>
 
   <!-- Clarity fills gel_objectInstanceId with the ID of the task that started the process -->
   <core:set var="taskId">${gel_objectInstanceId}</core:set>
@@ -102,6 +106,19 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:forEach items="${taskRows.rows}" var="row">
       <core:set var="projectId">${row.project_id}</core:set>
     </core:forEach>
+
+    <!-- The REST call needs the template's internal ID, so find it by its code.
+         odf_template = 1 means that the form is marked as a template -->
+    <sql:query dataSource="${connect}" escapeText="false" var="templateRows">
+      SELECT f.id template_id
+      FROM   odf_ca_forms_masha f
+      WHERE  f.code = ?
+      AND    f.odf_template = 1
+      <sql:param value="${template_code}"/>
+    </sql:query>
+    <core:forEach items="${templateRows.rows}" var="row">
+      <core:set var="templateId">${row.template_id}</core:set>
+    </core:forEach>
   </core:catch>
 
   <!-- B. Find the form creator: the user who made the last audited change of create_forms on this task.
@@ -129,6 +146,12 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <!-- Without a database connection and a session nothing can be done: the list stays empty and the loop is skipped -->
     <core:when test="${initError != null or empty(sessionID)}">
       <gel:log level="ERROR">Nothing was created. Task ${taskId}. ${initError}</gel:log>
+    </core:when>
+    <!-- Without the template no form can be created: only untick the box -->
+    <core:when test="${empty(templateId)}">
+      <core:set var="problems" value="${problems + 1}"/>
+      <gel:log level="ERROR">Nothing was created. No form template with ID ${template_code}. Task ${taskId}</gel:log>
+      <core:expr value="${steps.add('reset')}"/>
     </core:when>
     <core:otherwise>
       <!-- The normal order of calls. The signer calls are added later, once the form exists -->
@@ -166,9 +189,11 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
           <core:set var="path" value="/projects/${projectId}?fields=p_system_code"/>
         </core:when>
 
-        <!-- Create the form. Empty values are left out of the request -->
+        <!-- Create the form as a copy of the template, the same call as the "New from Template" button.
+             The values sent here replace the template's values. Empty values are left out,
+             so those fields keep what the template has -->
         <core:when test="${current == 'form'}">
-          <core:set var="path" value="/custFormsMashas"/>
+          <core:set var="path" value="/copyFromTemplate/custFormsMashas/${templateId}"/>
           <core:expr value="${body.addProperty('name', taskName)}"/>
           <core:if test="${!empty(projectName)}"><core:expr value="${body.addProperty('p_proj_name', projectName)}"/></core:if>
           <core:if test="${!empty(phaseName)}"><core:expr value="${body.addProperty('p_phase_name', phaseName)}"/></core:if>
@@ -304,7 +329,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             <core:set var="formId">${json.get('_internalId').getAsLong()}</core:set>
             <gel:log level="INFO">Form ${formId} created for task ${taskId}</gel:log>
 
-            <!-- Signers the form already has, so that nobody is added twice -->
+            <!-- Signers the form already has (for example from the template), so that nobody is added twice -->
             <sql:query dataSource="${connect}" escapeText="false" var="existingRows">
               SELECT s.sign_name user_id
               FROM   odf_ca_signatures s
