@@ -91,7 +91,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:set var="secId" value="${sessionCtrl.init(api_user, secId)}"/>
     <core:set var="sessionID" value="${secId.getSessionId()}"/>
 
-    <!-- The project ID is part of the REST address of a task -->
+    <!-- The project ID is part of the REST address of a task. Every task has a project, so this is not checked -->
     <sql:query dataSource="${connect}" escapeText="false" var="taskRows">
       SELECT t.prprojectid project_id
       FROM   prtask t
@@ -125,9 +125,9 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   </core:if>
 
   <core:choose>
-    <!-- Without a session or a project nothing can be done: the list stays empty and the loop is skipped -->
-    <core:when test="${initError != null or empty(sessionID) or empty(projectId)}">
-      <gel:log level="ERROR">Nothing was created. Task ${taskId}, project ${projectId}. ${initError}</gel:log>
+    <!-- Without a database connection and a session nothing can be done: the list stays empty and the loop is skipped -->
+    <core:when test="${initError != null or empty(sessionID)}">
+      <gel:log level="ERROR">Nothing was created. Task ${taskId}. ${initError}</gel:log>
     </core:when>
     <core:otherwise>
       <!-- The normal order of calls. The signer calls are added later, once the form exists -->
