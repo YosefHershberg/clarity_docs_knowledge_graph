@@ -31,6 +31,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 ## Behaviour
 
 - `created_form_by` and `sign_name` are user IDs. Assigned roles and resources without a user are skipped, with a warning in the process messages.
+- The creator comes only from the audit (told by Yosef, 2026-12-23: no fallback to the process initiator). With no audit entry, the form's creator stays empty and nobody is added as creator.
 - The box is unticked at the end even if a call failed. `forms_exsist` is set to '1' only if a form was created.
 - The link number continues from the highest "טופס NN" on the task. Long task names are cut to 70 characters in the link name only.
 - Not set: blueprint, `analyst_name`, `developer_name`, `last_sign`.
@@ -84,7 +85,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     </core:forEach>
   </core:catch>
 
-  <!-- B. Form creator (a user ID): the last audited change of create_forms, else the process initiator -->
+  <!-- B. Form creator (a user ID): the last audited change of create_forms -->
   <core:catch var="creatorError">
     <sql:query dataSource="${connect}" escapeText="false" var="auditRows">
       SELECT a.created_by user_id
@@ -98,22 +99,9 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:forEach items="${auditRows.rows}" var="row">
       <core:if test="${empty(creatorId)}"><core:set var="creatorId">${row.user_id}</core:set></core:if>
     </core:forEach>
-
-    <core:if test="${empty(creatorId)}">
-      <sql:query dataSource="${connect}" escapeText="false" var="initiatorRows">
-        SELECT p.initiated_by user_id
-        FROM   bpm_run_processes p
-        WHERE  p.id = ?
-        <sql:param value="${gel_processInstanceId}"/>
-      </sql:query>
-      <core:forEach items="${initiatorRows.rows}" var="row">
-        <core:set var="creatorId">${row.user_id}</core:set>
-      </core:forEach>
-      <gel:log level="WARN">No audit entry for task ${taskId}. Creator taken from the process initiator: ${creatorId}</gel:log>
-    </core:if>
   </core:catch>
-  <core:if test="${creatorError != null}">
-    <gel:log level="WARN">Could not find the form creator: ${creatorError}</gel:log>
+  <core:if test="${empty(creatorId)}">
+    <gel:log level="WARN">Form creator not found in the audit of task ${taskId}, so it is left empty. ${creatorError}</gel:log>
   </core:if>
 
   <core:choose>
