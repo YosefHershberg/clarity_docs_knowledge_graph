@@ -71,6 +71,8 @@ No column is clearly the project's analyst or developer.
 
 `ID`, `OBJECT_CODE`, `OBJECT_ID`, `ATTRIBUTE_CODE`, `COLUMN_NAME`, `TABLE_NAME`, `OPERATION_CODE`, `VALUE_BEFORE`, `VALUE_AFTER`, `RAW_VALUE_BEFORE`, `RAW_VALUE_AFTER`, `TRANSACTION_ID`, `IMPERSONATED_BY`, `CREATED_BY`, `CREATED_DATE`, `LAST_UPDATED_BY`, `LAST_UPDATED_DATE`.
 
+`create_forms` is audited: Yosef's query on `OBJECT_CODE = 'task'` and `ATTRIBUTE_CODE = 'create_forms'` returned rows (2026-12-23). `CREATED_BY` is joined to [[SRM_RESOURCES]].`USER_ID` to get the resource.
+
 The general note [[Domain 10 - Audit Documents Processes]] lists other names (`OBJECT_INSTANCE_ID`, `OLD_VALUE`, `NEW_VALUE`, `CHANGED_BY`, `CHANGED_DATE`), marked there as unverified. They do not exist in this database.
 
 See also: [[Masha Forms Data Model]], [[Masha Form Creation Process]].
