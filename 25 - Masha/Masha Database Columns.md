@@ -17,7 +17,7 @@ domain: client
 
 Source: `information_schema.columns` result pasted by Yosef on 2026-12-23. We take it to be from the database behind `app.proceed-ppm.com`; Yosef did not name the environment. Where this differs from the **spec**, this note wins for column names.
 
-Database type: **SQL Server**, inferred from the types (`nvarchar`, `bit`, `datetime`, `varbinary`).
+Database: **SQL Server 2019** (version 15.0, RTM), database `niku`, schema `niku` (SSMS screenshot from Yosef, 2026-12-23). In SSMS, a login whose default schema is `dbo` must prefix tables with `niku.`, or it gets error 208 "Invalid object name".
 
 A missing column does not prove a missing attribute: calculated and virtual attributes and multi-valued lookups have no column here. Check those in Studio.
 

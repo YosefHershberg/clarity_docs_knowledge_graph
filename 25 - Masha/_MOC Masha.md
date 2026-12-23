@@ -55,7 +55,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 |---|---|
 | Clarity version | unknown |
 | SaaS or on-prem | unknown (decides whether [[Calling REST from GEL]] applies) |
-| Database type | SQL Server, inferred from column types Yosef pasted on 2026-12-23 |
+| Database type | SQL Server 2019, database and schema `niku` (SSMS screenshot from Yosef, 2026-12-23) |
 | Environments and URLs | `https://app.proceed-ppm.com` (told by Yosef, 2026-12-22; same host as the spec's sample link). Whether it counts as dev or prod is not confirmed. It also holds objects unrelated to מש"א, so do not assume everything there belongs to this client |
 
 ## Source documents
