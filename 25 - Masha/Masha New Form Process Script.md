@@ -31,6 +31,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 ## Behaviour
 
 - `created_form_by` and `sign_name` are user IDs. Assigned roles and resources without a user are skipped, with a warning in the process messages.
+- The settings (`base_url`, `rest_url`, `api_user`) are fixed values in the script, not Custom Script Parameters (Yosef, 2026-12-23).
 - The creator comes only from the audit (told by Yosef, 2026-12-23: no fallback to the process initiator). With no audit entry, the form's creator stays empty and nobody is added as creator.
 - The box is unticked at the end even if a call failed. `forms_exsist` is set to '1' only if a form was created.
 - The link number continues from the highest "טופס NN" on the task. Long task names are cut to 70 characters in the link name only.
@@ -60,13 +61,13 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
             xmlns:sql="jelly:sql">
 
-  <!-- Settings: check these in every environment
+  <!-- Settings: fixed values, edit them here when moving to another environment
        base_url : address users open in the browser, used in the link to the form
        rest_url : REST address as seen from the Clarity server itself
        api_user : Clarity user that the REST calls run as -->
-  <gel:parameter var="base_url" default="https://app.proceed-ppm.com"/>
-  <gel:parameter var="rest_url" default="http://localhost/ppm/rest/v1"/>
-  <gel:parameter var="api_user" default="admin"/>
+  <core:set var="base_url" value="https://app.proceed-ppm.com"/>
+  <core:set var="rest_url" value="http://localhost/ppm/rest/v1"/>
+  <core:set var="api_user" value="admin"/>
 
   <!-- Clarity fills gel_objectInstanceId with the ID of the task that started the process -->
   <core:set var="taskId">${gel_objectInstanceId}</core:set>
