@@ -22,7 +22,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 
 ## Setup
 
-1. Administration > Data Administration > Processes > New. Name "יצירת טופס וקישור ממשימה", ID `create_form_from_task`.
+1. Administration > Data Administration > Processes > New. Name "Create Form from Task" (Yosef wants an English name), ID `create_form_from_task`.
 2. Objects: primary object **Task**.
 3. Start Options: **Auto-start**, Start Event **Update**, condition "צור טופס" = 1 and "צור טופס" [Previous Value] = 0. Turn on "Do not start a new process if one is already running".
 4. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
