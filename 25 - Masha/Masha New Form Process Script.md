@@ -48,32 +48,50 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   3. Add a link to the form in the task's Links tab
   4. Untick create_forms, and set forms_exsist = 1 if a form was created
 
-  "steps" is the list of REST calls still to make. Every call goes through section D.
+  How the script works:
+  GEL has no functions, so the script keeps a to-do list called "steps". Each item is one REST call:
+    task, project, form, signer (once per person), links, link, reset
+  The loop takes the first item, prepares its call (C), sends it (D), uses the answer (E) and handles errors (F).
+  It ends when the list is empty.
+
+  Reading is done with SQL and REST. Writing is done only with REST, so Clarity's own rules still apply.
 -->
 <gel:script xmlns:core="jelly:core"
             xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
             xmlns:sql="jelly:sql">
 
-  <!-- Settings: check these in every environment -->
+  <!-- Settings: check these in every environment
+       base_url : address users open in the browser, used in the link to the form
+       rest_url : REST address as seen from the Clarity server itself
+       api_user : Clarity user that the REST calls run as -->
   <gel:parameter var="base_url" default="https://app.proceed-ppm.com"/>
   <gel:parameter var="rest_url" default="http://localhost/ppm/rest/v1"/>
   <gel:parameter var="api_user" default="admin"/>
 
+  <!-- Clarity fills gel_objectInstanceId with the ID of the task that started the process -->
   <core:set var="taskId">${gel_objectInstanceId}</core:set>
+  <!-- problems : number of failed calls, shown in the last log message
+       steps    : REST calls still to make
+       signers  : user IDs still to be added as signers
+       known    : user IDs that are already signers, used to prevent duplicates
+       parser   : turns the JSON answers into objects -->
   <core:set var="problems" value="${0}"/>
   <core:new var="steps" className="java.util.LinkedList"/>
   <core:new var="signers" className="java.util.LinkedList"/>
   <core:new var="known" className="java.util.ArrayList"/>
   <core:new var="parser" className="com.google.gson.JsonParser"/>
 
-  <!-- A. Database connection, REST session, and the task's project -->
+  <!-- A. Connect to the database, open a REST session, and find the task's project.
+       core:catch stores an error in initError instead of stopping the script -->
   <core:catch var="initError">
     <gel:setDataSource dbId="Niku" var="connect"/>
+    <!-- Open a session inside Clarity for api_user, so no password is needed in the script -->
     <core:new var="secId" className="com.niku.union.security.DefaultSecurityIdentifier"/>
     <core:invokeStatic var="sessionCtrl" className="com.niku.union.security.UserSessionControllerFactory" method="getInstance"/>
     <core:set var="secId" value="${sessionCtrl.init(api_user, secId)}"/>
     <core:set var="sessionID" value="${secId.getSessionId()}"/>
 
+    <!-- The project ID is part of the REST address of a task -->
     <sql:query dataSource="${connect}" escapeText="false" var="taskRows">
       SELECT t.prprojectid project_id
       FROM   prtask t
@@ -85,7 +103,8 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     </core:forEach>
   </core:catch>
 
-  <!-- B. Form creator (a user ID): the last audited change of create_forms -->
+  <!-- B. Find the form creator: the user who made the last audited change of create_forms on this task.
+       This needs create_forms to be audited on the Task object. The value is a user ID, not a resource ID -->
   <core:catch var="creatorError">
     <sql:query dataSource="${connect}" escapeText="false" var="auditRows">
       SELECT a.created_by user_id
@@ -97,6 +116,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
       <sql:param value="${taskId}"/>
     </sql:query>
     <core:forEach items="${auditRows.rows}" var="row">
+      <!-- Rows are sorted newest first, so only the first one is kept -->
       <core:if test="${empty(creatorId)}"><core:set var="creatorId">${row.user_id}</core:set></core:if>
     </core:forEach>
   </core:catch>
@@ -105,10 +125,12 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   </core:if>
 
   <core:choose>
+    <!-- Without a session or a project nothing can be done: the list stays empty and the loop is skipped -->
     <core:when test="${initError != null or empty(sessionID) or empty(projectId)}">
       <gel:log level="ERROR">Nothing was created. Task ${taskId}, project ${projectId}. ${initError}</gel:log>
     </core:when>
     <core:otherwise>
+      <!-- The normal order of calls. The signer calls are added later, once the form exists -->
       <core:expr value="${steps.add('task')}"/>
       <core:expr value="${steps.add('project')}"/>
       <core:expr value="${steps.add('form')}"/>
@@ -118,7 +140,9 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     </core:otherwise>
   </core:choose>
 
+  <!-- Main loop: one round for each REST call -->
   <core:while test="${steps.size() gt 0}">
+    <!-- Take the next call from the list and clear the values of the previous round -->
     <core:set var="current" value="${steps.removeFirst()}"/>
     <core:set var="httpCode" value="${0}"/>
     <core:set var="responseText" value=""/>
@@ -127,18 +151,21 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 
     <core:catch var="callError">
 
-      <!-- C. Prepare the call -->
+      <!-- C. Prepare the call: choose the method, the address (path) and the JSON to send (body) -->
       <core:choose>
+        <!-- Read the task: its name, its parent task and its project name -->
         <core:when test="${current == 'task'}">
           <core:set var="method" value="GET"/>
           <core:set var="path" value="/projects/${projectId}/tasks/${taskId}?fields=name,phaseTaskName,investmentName"/>
         </core:when>
 
+        <!-- Read the project's system code (system_code) -->
         <core:when test="${current == 'project'}">
           <core:set var="method" value="GET"/>
           <core:set var="path" value="/projects/${projectId}?fields=p_system_code"/>
         </core:when>
 
+        <!-- Create the form. Empty values are left out of the request -->
         <core:when test="${current == 'form'}">
           <core:set var="path" value="/custFormsMashas"/>
           <core:expr value="${body.addProperty('name', taskName)}"/>
@@ -146,11 +173,13 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
           <core:if test="${!empty(phaseName)}"><core:expr value="${body.addProperty('p_phase_name', phaseName)}"/></core:if>
           <core:if test="${!empty(systemCode)}"><core:expr value="${body.addProperty('p_system_code_masha', systemCode)}"/></core:if>
           <core:if test="${!empty(creatorId)}">
+            <!-- The API expects a number, so the text is converted to a Long -->
             <core:new var="creatorNumber" className="java.lang.Long"><core:arg type="java.lang.String" value="${creatorId}"/></core:new>
             <core:expr value="${body.addProperty('p_created_form_by', creatorNumber)}"/>
           </core:if>
         </core:when>
 
+        <!-- Add one signer to the form, as a row in the signatures subobject -->
         <core:when test="${current == 'signer'}">
           <core:set var="signerId" value="${signers.removeFirst()}"/>
           <core:set var="path" value="/custFormsMashas/${formId}/custSignaturess"/>
@@ -158,9 +187,11 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
           <core:expr value="${body.addProperty('p_sign_name', signerNumber)}"/>
         </core:when>
 
+        <!-- Read the links this task already has, to choose the next form number -->
         <core:when test="${current == 'links'}">
           <core:set var="method" value="GET"/>
           <core:set var="lastNumber" value="${0}"/>
+          <!-- The filter contains spaces and quotes, so it must be encoded for use in an address -->
           <core:invokeStatic var="linkFilter" className="java.net.URLEncoder" method="encode">
             <core:arg type="java.lang.String" value="((objectCode = 'task') and (instanceId = ${taskId}))"/>
             <core:arg type="java.lang.String" value="UTF-8"/>
@@ -168,9 +199,11 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
           <core:set var="path" value="/links?limit=200&amp;fields=name&amp;filter=${linkFilter}"/>
         </core:when>
 
+        <!-- Add the link to the new form in the task's Links tab -->
         <core:when test="${current == 'link'}">
           <core:set var="path" value="/links"/>
           <core:set var="linkNumber" value="${lastNumber + 1}"/>
+          <!-- Two digits: 1 becomes 01 -->
           <core:if test="${linkNumber lt 10}"><core:set var="linkNumber" value="0${linkNumber}"/></core:if>
           <!-- A link name holds at most 80 characters -->
           <core:set var="shortName" value="${taskName}"/>
@@ -184,6 +217,8 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
           <core:expr value="${body.addProperty('instanceId', taskNumber)}"/>
         </core:when>
 
+        <!-- Untick create_forms so it can be used again. This does not restart the process,
+             because the start condition needs the value to become 1 -->
         <core:when test="${current == 'reset'}">
           <!-- Java cannot send PATCH, so this is a PUT with the x-api-force-patch header -->
           <core:set var="method" value="PUT"/>
@@ -193,18 +228,21 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
         </core:when>
       </core:choose>
 
-      <!-- D. Send the call and read the answer -->
+      <!-- D. Send the call and read the answer. This block is the same for every call -->
       <core:new var="restUrl" className="java.net.URL"><core:arg type="java.lang.String" value="${rest_url}${path}"/></core:new>
       <core:invoke var="conn" on="${restUrl}" method="openConnection"/>
       <core:expr value="${conn.setRequestMethod(method)}"/>
+      <!-- Wait up to 30 seconds to connect and 60 seconds for an answer -->
       <core:expr value="${conn.setConnectTimeout(30000)}"/>
       <core:expr value="${conn.setReadTimeout(60000)}"/>
+      <!-- Identify with the session opened in section A -->
       <core:expr value="${conn.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
       <core:expr value="${conn.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
       <core:expr value="${conn.setRequestProperty('Content-Type', 'application/json; charset=utf-8')}"/>
       <core:if test="${method == 'PUT'}">
         <core:expr value="${conn.setRequestProperty('x-api-force-patch', 'true')}"/>
       </core:if>
+      <!-- POST and PUT send the JSON body. UTF-8 keeps the Hebrew text correct -->
       <core:if test="${method != 'GET'}">
         <core:expr value="${conn.setDoOutput(true)}"/>
         <core:invoke var="requestBytes" on="${body.toString()}" method="getBytes"><core:arg type="java.lang.String" value="utf-8"/></core:invoke>
@@ -213,12 +251,14 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
         <core:expr value="${requestStream.close()}"/>
       </core:if>
 
+      <!-- 200 to 299 means success. For any other code the answer is in the error stream -->
       <core:set var="httpCode" value="${conn.getResponseCode()}"/>
       <core:choose>
         <core:when test="${httpCode ge 200 and httpCode lt 300}"><core:invoke var="stream" on="${conn}" method="getInputStream"/></core:when>
         <core:otherwise><core:invoke var="stream" on="${conn}" method="getErrorStream"/></core:otherwise>
       </core:choose>
       <core:if test="${stream != null}">
+        <!-- Read the whole answer, line by line, into responseText -->
         <core:new var="streamReader" className="java.io.InputStreamReader">
           <core:arg type="java.io.InputStream" value="${stream}"/>
           <core:arg type="java.lang.String" value="utf-8"/>
@@ -234,9 +274,10 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
         <core:set var="responseText" value="${buffer.toString()}"/>
       </core:if>
 
-      <!-- E. Use the answer -->
+      <!-- E. Use the answer, only if the call succeeded -->
       <core:if test="${httpCode ge 200 and httpCode lt 300}">
         <core:choose>
+          <!-- Keep the task details for the form and the link. Empty fields arrive as JSON null and are skipped -->
           <core:when test="${current == 'task'}">
             <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
             <core:set var="taskName" value="${json.get('name').getAsString()}"/>
@@ -248,6 +289,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             </core:if>
           </core:when>
 
+          <!-- Keep the system code, if the project has one -->
           <core:when test="${current == 'project'}">
             <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
             <core:if test="${json.has('p_system_code') and !json.get('p_system_code').isJsonNull()}">
@@ -255,6 +297,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             </core:if>
           </core:when>
 
+          <!-- The form was created: keep its ID, then build the list of signers -->
           <core:when test="${current == 'form'}">
             <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
             <core:set var="formId">${json.get('_internalId').getAsLong()}</core:set>
@@ -301,12 +344,14 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             </core:if>
           </core:when>
 
+          <!-- Find the highest form number already used in the link names -->
           <core:when test="${current == 'links'}">
             <!-- Continue from the highest existing form number on this task -->
             <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
             <core:forEach items="${json.getAsJsonArray('_results').iterator()}" var="item">
               <core:if test="${item.getAsJsonObject().has('name') and !item.getAsJsonObject().get('name').isJsonNull()}">
                 <core:set var="oldName" value="${item.getAsJsonObject().get('name').getAsString()}"/>
+                <!-- Only names that end with the word for form and a number count, for example "... 03" -->
                 <core:if test="${oldName.matches('.* טופס [0-9]{1,4}')}">
                   <core:new var="oldNumber" className="java.lang.Integer">
                     <core:arg type="java.lang.String" value="${oldName.replaceAll('.* ', '')}"/>
@@ -320,7 +365,9 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
       </core:if>
     </core:catch>
 
-    <!-- F. Errors: without a form, skip to the reset. Otherwise carry on with what is left -->
+    <!-- F. Errors: count and log the failed call.
+         If there is no form, drop the remaining calls and only untick the box.
+         If the form exists, carry on with the remaining calls -->
     <core:if test="${callError != null or httpCode lt 200 or httpCode ge 300}">
       <core:set var="problems" value="${problems + 1}"/>
       <gel:log level="ERROR">Step "${current}" failed. HTTP ${httpCode}. ${responseText} ${callError}</gel:log>
@@ -330,12 +377,14 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
       </core:if>
     </core:if>
 
-    <!-- One "signer" call for each signer found -->
+    <!-- After the form call: put one "signer" call per person at the front of the list,
+         so all signers are added before the link -->
     <core:if test="${current == 'form'}">
       <core:forEach items="${signers}" var="ignored"><core:expr value="${steps.addFirst('signer')}"/></core:forEach>
     </core:if>
   </core:while>
 
+  <!-- Summary in the process messages. problems: 0 means that every call succeeded -->
   <gel:log level="INFO">Finished. Task ${taskId}, form ${formId}, problems: ${problems}</gel:log>
 </gel:script>
 ```
