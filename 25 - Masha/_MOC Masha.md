@@ -39,6 +39,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | [[Masha Forms Data Model]] | Objects, attribute IDs, status lookup values, UI rules |
 | [[Masha Database Columns]] | Real columns of the form, signature, task, project and audit tables |
 | [[Masha Form Creation Process]] | `Create_form_per_task`: from a task to a form, its signers and a link |
+| [[Masha New Form Process Script]] | `create_form_from_task`: the new process Yosef asked for, setup and GEL script |
 | [[Masha Signature Rounds]] | `Sign_for_test` and `Sign_for_prod`: signatures, handler, completion |
 | [[Masha Forms Open Questions]] | Contradictions and gaps in the spec. **Read before building** |
 

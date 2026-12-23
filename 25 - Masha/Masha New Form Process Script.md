@@ -1,0 +1,353 @@
+---
+title: Masha New Form Process Script
+tags:
+  - masha
+  - process
+  - dev
+aliases:
+  - create_form_from_task
+canonical: true
+client: masha
+source: told by Yosef
+verified: false
+audience: dev
+domain: client
+---
+
+# Masha New Form Process Script
+
+Yosef asked on 2026-12-23 for a new process that creates a form from a task, links it in the task's Links tab, and adds the assigned resources and the form creator to `signatures` without duplicates. The older process `Create_form_per_task` ([[Masha Form Creation Process]]) does the same main steps. **Only one of the two may be Active**, otherwise one tick creates two forms.
+
+Status: tested outside Clarity only, with a mock REST server and an in-memory database. Not yet run in Clarity.
+
+## Setup
+
+1. Administration > Data Administration > Processes > New. Name "יצירת טופס וקישור ממשימה", ID `create_form_from_task`.
+2. Objects: primary object **Task**.
+3. Start Options: **Auto-start**, Start Event **Update**, condition "צור טופס" = 1 and "צור טופס" [Previous Value] = 0. Turn on "Do not start a new process if one is already running".
+4. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
+5. Validate, then set the mode to Active.
+
+## Behaviour
+
+- `created_form_by` and `sign_name` are user IDs. Assigned roles and resources without a user are skipped, with a warning in the process messages.
+- The box is unticked at the end even if a call failed. `forms_exsist` is set to '1' only if a form was created.
+- The link number continues from the highest "טופס NN" on the task. Long task names are cut to 70 characters in the link name only.
+- Not set: blueprint, `analyst_name`, `developer_name`, `last_sign`.
+
+## Script
+
+```xml
+<!--
+  Process : create_form_from_task
+  Object  : Task. Auto-start on Update: create_forms = 1 and previous value = 0
+
+  1. Create a form (forms_masha) from the task
+  2. Add signers (signatures): assigned resources + the form creator, no duplicates
+  3. Add a link to the form in the task's Links tab
+  4. Untick create_forms, and set forms_exsist = 1 if a form was created
+
+  "steps" is the list of REST calls still to make. Every call goes through section D.
+-->
+<gel:script xmlns:core="jelly:core"
+            xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
+            xmlns:sql="jelly:sql">
+
+  <!-- Settings: check these in every environment -->
+  <gel:parameter var="base_url" default="https://app.proceed-ppm.com"/>
+  <gel:parameter var="rest_url" default="http://localhost/ppm/rest/v1"/>
+  <gel:parameter var="api_user" default="admin"/>
+
+  <core:set var="taskId">${gel_objectInstanceId}</core:set>
+  <core:set var="problems" value="${0}"/>
+  <core:new var="steps" className="java.util.LinkedList"/>
+  <core:new var="signers" className="java.util.LinkedList"/>
+  <core:new var="known" className="java.util.ArrayList"/>
+  <core:new var="parser" className="com.google.gson.JsonParser"/>
+
+  <!-- A. Database connection, REST session, and the task's project -->
+  <core:catch var="initError">
+    <gel:setDataSource dbId="Niku" var="connect"/>
+    <core:new var="secId" className="com.niku.union.security.DefaultSecurityIdentifier"/>
+    <core:invokeStatic var="sessionCtrl" className="com.niku.union.security.UserSessionControllerFactory" method="getInstance"/>
+    <core:set var="secId" value="${sessionCtrl.init(api_user, secId)}"/>
+    <core:set var="sessionID" value="${secId.getSessionId()}"/>
+
+    <sql:query dataSource="${connect}" escapeText="false" var="taskRows">
+      SELECT t.prprojectid project_id
+      FROM   prtask t
+      WHERE  t.prid = ?
+      <sql:param value="${taskId}"/>
+    </sql:query>
+    <core:forEach items="${taskRows.rows}" var="row">
+      <core:set var="projectId">${row.project_id}</core:set>
+    </core:forEach>
+  </core:catch>
+
+  <!-- B. Form creator (a user ID): the last audited change of create_forms, else the process initiator -->
+  <core:catch var="creatorError">
+    <sql:query dataSource="${connect}" escapeText="false" var="auditRows">
+      SELECT a.created_by user_id
+      FROM   cmn_audits a
+      WHERE  a.object_code = 'task'
+      AND    a.attribute_code = 'create_forms'
+      AND    a.object_id = ?
+      ORDER  BY a.created_date DESC, a.id DESC
+      <sql:param value="${taskId}"/>
+    </sql:query>
+    <core:forEach items="${auditRows.rows}" var="row">
+      <core:if test="${empty(creatorId)}"><core:set var="creatorId">${row.user_id}</core:set></core:if>
+    </core:forEach>
+
+    <core:if test="${empty(creatorId)}">
+      <sql:query dataSource="${connect}" escapeText="false" var="initiatorRows">
+        SELECT p.initiated_by user_id
+        FROM   bpm_run_processes p
+        WHERE  p.id = ?
+        <sql:param value="${gel_processInstanceId}"/>
+      </sql:query>
+      <core:forEach items="${initiatorRows.rows}" var="row">
+        <core:set var="creatorId">${row.user_id}</core:set>
+      </core:forEach>
+      <gel:log level="WARN">No audit entry for task ${taskId}. Creator taken from the process initiator: ${creatorId}</gel:log>
+    </core:if>
+  </core:catch>
+  <core:if test="${creatorError != null}">
+    <gel:log level="WARN">Could not find the form creator: ${creatorError}</gel:log>
+  </core:if>
+
+  <core:choose>
+    <core:when test="${initError != null or empty(sessionID) or empty(projectId)}">
+      <gel:log level="ERROR">Nothing was created. Task ${taskId}, project ${projectId}. ${initError}</gel:log>
+    </core:when>
+    <core:otherwise>
+      <core:expr value="${steps.add('task')}"/>
+      <core:expr value="${steps.add('project')}"/>
+      <core:expr value="${steps.add('form')}"/>
+      <core:expr value="${steps.add('links')}"/>
+      <core:expr value="${steps.add('link')}"/>
+      <core:expr value="${steps.add('reset')}"/>
+    </core:otherwise>
+  </core:choose>
+
+  <core:while test="${steps.size() gt 0}">
+    <core:set var="current" value="${steps.removeFirst()}"/>
+    <core:set var="httpCode" value="${0}"/>
+    <core:set var="responseText" value=""/>
+    <core:set var="method" value="POST"/>
+    <core:new var="body" className="com.google.gson.JsonObject"/>
+
+    <core:catch var="callError">
+
+      <!-- C. Prepare the call -->
+      <core:choose>
+        <core:when test="${current == 'task'}">
+          <core:set var="method" value="GET"/>
+          <core:set var="path" value="/projects/${projectId}/tasks/${taskId}?fields=name,phaseTaskName,investmentName"/>
+        </core:when>
+
+        <core:when test="${current == 'project'}">
+          <core:set var="method" value="GET"/>
+          <core:set var="path" value="/projects/${projectId}?fields=p_system_code"/>
+        </core:when>
+
+        <core:when test="${current == 'form'}">
+          <core:set var="path" value="/custFormsMashas"/>
+          <core:expr value="${body.addProperty('name', taskName)}"/>
+          <core:if test="${!empty(projectName)}"><core:expr value="${body.addProperty('p_proj_name', projectName)}"/></core:if>
+          <core:if test="${!empty(phaseName)}"><core:expr value="${body.addProperty('p_phase_name', phaseName)}"/></core:if>
+          <core:if test="${!empty(systemCode)}"><core:expr value="${body.addProperty('p_system_code_masha', systemCode)}"/></core:if>
+          <core:if test="${!empty(creatorId)}">
+            <core:new var="creatorNumber" className="java.lang.Long"><core:arg type="java.lang.String" value="${creatorId}"/></core:new>
+            <core:expr value="${body.addProperty('p_created_form_by', creatorNumber)}"/>
+          </core:if>
+        </core:when>
+
+        <core:when test="${current == 'signer'}">
+          <core:set var="signerId" value="${signers.removeFirst()}"/>
+          <core:set var="path" value="/custFormsMashas/${formId}/custSignaturess"/>
+          <core:new var="signerNumber" className="java.lang.Long"><core:arg type="java.lang.String" value="${signerId}"/></core:new>
+          <core:expr value="${body.addProperty('p_sign_name', signerNumber)}"/>
+        </core:when>
+
+        <core:when test="${current == 'links'}">
+          <core:set var="method" value="GET"/>
+          <core:set var="lastNumber" value="${0}"/>
+          <core:invokeStatic var="linkFilter" className="java.net.URLEncoder" method="encode">
+            <core:arg type="java.lang.String" value="((objectCode = 'task') and (instanceId = ${taskId}))"/>
+            <core:arg type="java.lang.String" value="UTF-8"/>
+          </core:invokeStatic>
+          <core:set var="path" value="/links?limit=200&amp;fields=name&amp;filter=${linkFilter}"/>
+        </core:when>
+
+        <core:when test="${current == 'link'}">
+          <core:set var="path" value="/links"/>
+          <core:set var="linkNumber" value="${lastNumber + 1}"/>
+          <core:if test="${linkNumber lt 10}"><core:set var="linkNumber" value="0${linkNumber}"/></core:if>
+          <!-- A link name holds at most 80 characters -->
+          <core:set var="shortName" value="${taskName}"/>
+          <core:if test="${taskName.length() gt 70}"><core:set var="shortName" value="${taskName.substring(0, 70)}"/></core:if>
+          <core:set var="linkName" value="${shortName} טופס ${linkNumber}"/>
+          <core:set var="formUrl" value="${base_url}/pm/#/customobjects/custFormsMashas/${formId}/details"/>
+          <core:new var="taskNumber" className="java.lang.Long"><core:arg type="java.lang.String" value="${taskId}"/></core:new>
+          <core:expr value="${body.addProperty('name', linkName)}"/>
+          <core:expr value="${body.addProperty('url', formUrl)}"/>
+          <core:expr value="${body.addProperty('objectCode', 'task')}"/>
+          <core:expr value="${body.addProperty('instanceId', taskNumber)}"/>
+        </core:when>
+
+        <core:when test="${current == 'reset'}">
+          <!-- Java cannot send PATCH, so this is a PUT with the x-api-force-patch header -->
+          <core:set var="method" value="PUT"/>
+          <core:set var="path" value="/projects/${projectId}/tasks/${taskId}"/>
+          <core:expr value="${body.addProperty('p_create_forms', false)}"/>
+          <core:if test="${!empty(formId)}"><core:expr value="${body.addProperty('p_forms_exsist', '1')}"/></core:if>
+        </core:when>
+      </core:choose>
+
+      <!-- D. Send the call and read the answer -->
+      <core:new var="restUrl" className="java.net.URL"><core:arg type="java.lang.String" value="${rest_url}${path}"/></core:new>
+      <core:invoke var="conn" on="${restUrl}" method="openConnection"/>
+      <core:expr value="${conn.setRequestMethod(method)}"/>
+      <core:expr value="${conn.setConnectTimeout(30000)}"/>
+      <core:expr value="${conn.setReadTimeout(60000)}"/>
+      <core:expr value="${conn.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+      <core:expr value="${conn.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+      <core:expr value="${conn.setRequestProperty('Content-Type', 'application/json; charset=utf-8')}"/>
+      <core:if test="${method == 'PUT'}">
+        <core:expr value="${conn.setRequestProperty('x-api-force-patch', 'true')}"/>
+      </core:if>
+      <core:if test="${method != 'GET'}">
+        <core:expr value="${conn.setDoOutput(true)}"/>
+        <core:invoke var="requestBytes" on="${body.toString()}" method="getBytes"><core:arg type="java.lang.String" value="utf-8"/></core:invoke>
+        <core:invoke var="requestStream" on="${conn}" method="getOutputStream"/>
+        <core:expr value="${requestStream.write(requestBytes, 0, size(requestBytes))}"/>
+        <core:expr value="${requestStream.close()}"/>
+      </core:if>
+
+      <core:set var="httpCode" value="${conn.getResponseCode()}"/>
+      <core:choose>
+        <core:when test="${httpCode ge 200 and httpCode lt 300}"><core:invoke var="stream" on="${conn}" method="getInputStream"/></core:when>
+        <core:otherwise><core:invoke var="stream" on="${conn}" method="getErrorStream"/></core:otherwise>
+      </core:choose>
+      <core:if test="${stream != null}">
+        <core:new var="streamReader" className="java.io.InputStreamReader">
+          <core:arg type="java.io.InputStream" value="${stream}"/>
+          <core:arg type="java.lang.String" value="utf-8"/>
+        </core:new>
+        <core:new var="reader" className="java.io.BufferedReader"><core:arg type="java.io.Reader" value="${streamReader}"/></core:new>
+        <core:new var="buffer" className="java.lang.StringBuffer"/>
+        <core:set var="line" value="${reader.readLine()}"/>
+        <core:while test="${line != null}">
+          <core:expr value="${buffer.append(line)}"/>
+          <core:set var="line" value="${reader.readLine()}"/>
+        </core:while>
+        <core:expr value="${reader.close()}"/>
+        <core:set var="responseText" value="${buffer.toString()}"/>
+      </core:if>
+
+      <!-- E. Use the answer -->
+      <core:if test="${httpCode ge 200 and httpCode lt 300}">
+        <core:choose>
+          <core:when test="${current == 'task'}">
+            <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
+            <core:set var="taskName" value="${json.get('name').getAsString()}"/>
+            <core:if test="${json.has('investmentName') and !json.get('investmentName').isJsonNull()}">
+              <core:set var="projectName" value="${json.get('investmentName').getAsString()}"/>
+            </core:if>
+            <core:if test="${json.has('phaseTaskName') and !json.get('phaseTaskName').isJsonNull()}">
+              <core:set var="phaseName" value="${json.get('phaseTaskName').getAsString()}"/>
+            </core:if>
+          </core:when>
+
+          <core:when test="${current == 'project'}">
+            <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
+            <core:if test="${json.has('p_system_code') and !json.get('p_system_code').isJsonNull()}">
+              <core:set var="systemCode" value="${json.get('p_system_code').getAsString()}"/>
+            </core:if>
+          </core:when>
+
+          <core:when test="${current == 'form'}">
+            <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
+            <core:set var="formId">${json.get('_internalId').getAsLong()}</core:set>
+            <gel:log level="INFO">Form ${formId} created for task ${taskId}</gel:log>
+
+            <!-- Signers the form already has, so that nobody is added twice -->
+            <sql:query dataSource="${connect}" escapeText="false" var="existingRows">
+              SELECT s.sign_name user_id
+              FROM   odf_ca_signatures s
+              WHERE  s.odf_parent_id = ?
+              AND    s.sign_name IS NOT NULL
+              <sql:param value="${formId}"/>
+            </sql:query>
+            <core:forEach items="${existingRows.rows}" var="row">
+              <core:set var="userId">${row.user_id}</core:set>
+              <core:expr value="${known.add(userId)}"/>
+            </core:forEach>
+
+            <!-- Assigned resources. sign_name holds a user ID, so roles and resources without a user are skipped -->
+            <sql:query dataSource="${connect}" escapeText="false" var="resourceRows">
+              SELECT DISTINCT r.user_id, r.full_name
+              FROM   prassignment a
+              JOIN   srm_resources r ON r.id = a.prresourceid
+              WHERE  a.prtaskid = ?
+              ORDER  BY r.full_name
+              <sql:param value="${taskId}"/>
+            </sql:query>
+            <core:forEach items="${resourceRows.rows}" var="row">
+              <core:set var="userId">${row.user_id}</core:set>
+              <core:choose>
+                <core:when test="${empty(userId)}">
+                  <gel:log level="WARN">Not added as signer, no user: ${row.full_name}</gel:log>
+                </core:when>
+                <core:when test="${!known.contains(userId)}">
+                  <core:expr value="${known.add(userId)}"/>
+                  <core:expr value="${signers.add(userId)}"/>
+                </core:when>
+              </core:choose>
+            </core:forEach>
+
+            <!-- The form creator, if not already a signer -->
+            <core:if test="${!empty(creatorId) and !known.contains(creatorId)}">
+              <core:expr value="${signers.add(creatorId)}"/>
+            </core:if>
+          </core:when>
+
+          <core:when test="${current == 'links'}">
+            <!-- Continue from the highest existing form number on this task -->
+            <core:set var="json" value="${parser.parse(responseText).getAsJsonObject()}"/>
+            <core:forEach items="${json.getAsJsonArray('_results').iterator()}" var="item">
+              <core:if test="${item.getAsJsonObject().has('name') and !item.getAsJsonObject().get('name').isJsonNull()}">
+                <core:set var="oldName" value="${item.getAsJsonObject().get('name').getAsString()}"/>
+                <core:if test="${oldName.matches('.* טופס [0-9]{1,4}')}">
+                  <core:new var="oldNumber" className="java.lang.Integer">
+                    <core:arg type="java.lang.String" value="${oldName.replaceAll('.* ', '')}"/>
+                  </core:new>
+                  <core:if test="${oldNumber gt lastNumber}"><core:set var="lastNumber" value="${oldNumber}"/></core:if>
+                </core:if>
+              </core:if>
+            </core:forEach>
+          </core:when>
+        </core:choose>
+      </core:if>
+    </core:catch>
+
+    <!-- F. Errors: without a form, skip to the reset. Otherwise carry on with what is left -->
+    <core:if test="${callError != null or httpCode lt 200 or httpCode ge 300}">
+      <core:set var="problems" value="${problems + 1}"/>
+      <gel:log level="ERROR">Step "${current}" failed. HTTP ${httpCode}. ${responseText} ${callError}</gel:log>
+      <core:if test="${(current == 'task' or current == 'form') and empty(formId)}">
+        <core:expr value="${steps.clear()}"/>
+        <core:expr value="${steps.add('reset')}"/>
+      </core:if>
+    </core:if>
+
+    <!-- One "signer" call for each signer found -->
+    <core:if test="${current == 'form'}">
+      <core:forEach items="${signers}" var="ignored"><core:expr value="${steps.addFirst('signer')}"/></core:forEach>
+    </core:if>
+  </core:while>
+
+  <gel:log level="INFO">Finished. Task ${taskId}, form ${formId}, problems: ${problems}</gel:log>
+</gel:script>
+```

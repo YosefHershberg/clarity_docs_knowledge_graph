@@ -78,7 +78,7 @@ Source: **viewed in the UI of `app.proceed-ppm.com`**, 2026-12-22, read-only. Th
 
 ## The existing process
 
-Source: process definition read in the UI of `app.proceed-ppm.com`, 2026-12-23, read-only. The process **already exists**; do not build a second one.
+Source: process definition read in the UI of `app.proceed-ppm.com`, 2026-12-23, read-only. The process already exists. On 2026-12-23 Yosef asked for a new one to be built anyway: [[Masha New Form Process Script]]. Keep only one of them Active.
 
 | | |
 |---|---|
