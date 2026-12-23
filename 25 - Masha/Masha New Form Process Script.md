@@ -36,7 +36,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 - The box is unticked at the end even if a call failed. `forms_exsist` is set to '1' only if a form was created.
 - The link number continues from the highest "טופס NN" on the task. Long task names are cut to 70 characters in the link name only.
 - The form is created from the template with ID (code) `1`, "תבנית טופס" (told by Yosef, 2026-12-23), using `POST /copyFromTemplate/custFormsMashas/{template internal ID}`. This is the call Clarity's own "New from Template" button makes, read from the client code on app.proceed-ppm.com; it is not in the public REST documentation, so recheck it after an upgrade. If no template is found, nothing is created and the box is unticked.
-- Fields the script doesn't send keep the template's values. On 2026-12-23 the template itself held status "בהעברה לטסט", "הועבר לטסט" ticked and a test handler, so new forms are expected to start with them unless the template is cleaned.
+- Fields the script doesn't send keep the template's values. On 2026-12-23 the template itself held status "בהעברה לטסט", "הועבר לטסט" ticked and a test handler, plus three signers. `FRM00000006`, made from the template with the UI, has the same values and the same three signers (seen on app.proceed-ppm.com), so forms made by this process should get them too unless the template is cleaned.
 - Not set by the script: blueprint (expected from the template), `analyst_name`, `developer_name`, `last_sign`.
 
 ## Script
