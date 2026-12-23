@@ -20,7 +20,7 @@ domain: client
 Client-specific notes for מש"א. They describe *this client's* setup, not Clarity product behaviour. General product knowledge is in folders `01`–`24`.
 
 > [!warning] Mostly unverified
-> Almost everything here comes from one spec document. The exceptions are [[Masha Database Columns]] and "Seen in the environment" in [[Masha Form Creation Process]]. Do not assume anything else exists until it has been checked.
+> Almost everything here comes from one spec document. The exceptions are [[Masha Database Columns]] and "Seen in the environment" and "The existing process" in [[Masha Form Creation Process]]. Do not assume anything else exists until it has been checked.
 
 ## Source labels
 
@@ -54,7 +54,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | Fact | Status |
 |---|---|
 | Clarity version | unknown |
-| SaaS or on-prem | unknown (decides whether [[Calling REST from GEL]] applies) |
+| SaaS or on-prem | The existing process uses the on-prem pattern in [[Calling REST from GEL]], so `app.proceed-ppm.com` appears to be on-prem (2026-12-23, not confirmed by Yosef) |
 | Database type | SQL Server 2019, database and schema `niku` (SSMS screenshot from Yosef, 2026-12-23) |
 | Environments and URLs | `https://app.proceed-ppm.com` (told by Yosef, 2026-12-22; same host as the spec's sample link). Whether it counts as dev or prod is not confirmed. It also holds objects unrelated to מש"א, so do not assume everything there belongs to this client |
 

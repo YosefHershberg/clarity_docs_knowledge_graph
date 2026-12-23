@@ -68,10 +68,38 @@ The next stage is in [[Masha Signature Rounds]].
 
 ## Seen in the environment
 
-Source: **viewed in the UI of `app.proceed-ppm.com`**, 2026-12-22, read-only. The checkbox was not ticked, and the process definition was not opened.
+Source: **viewed in the UI of `app.proceed-ppm.com`**, 2026-12-22, read-only. The checkbox was not ticked.
 
 - The Task fields "צור טופס" and "האם קיים טופס" exist. Their columns are `create_forms` and `forms_exsist`, see [[Masha Database Columns]].
 - "צור טופס" is a checkbox in the task Details panel on a project's own **Tasks** tab (seen in project `PRO00000255`). It was not in the Details panel of the global Tasks page.
 - The object "טפסים - מש"א" exists, with 7 rows. In the modern UI its path is `custFormsMashas`.
 - Task `TA00002729` has a link named task name + "טופס 01" in its Links tab, which matches step 5. A form with the same task name exists (`FRM00000002`, status פתיחה, created 21.12.2026), with the project name filled. The link's target was not opened.
 - The task's "צור טופס" box is empty, which is consistent with step 6.
+
+## The existing process
+
+Source: process definition read in the UI of `app.proceed-ppm.com`, 2026-12-23, read-only. The process **already exists**; do not build a second one.
+
+| | |
+|---|---|
+| Name and ID | יצירת טופס ממשימה, `Create_form_per_task` |
+| State | Validated, **On Hold**, has initiated instances |
+| Start | Auto-start on Update, when `create_forms` = 1 and its previous value = 0. "Do not start a new process if one is already running" is on |
+| Steps | One step, `create_form`, with one synchronous GEL script (`run_script`) |
+
+What the script does:
+
+1. Mints an internal session (`UserSessionControllerFactory`, user `admin`), the pattern in [[Calling REST from GEL]].
+2. Finds the creator in `CMN_AUDITS` (latest `create_forms` entry), or falls back to `BPM_RUN_PROCESSES.INITIATED_BY`.
+3. Reads the task (`name`, `phaseTaskName`, `investmentName`) and the project (`p_system_code`) through REST.
+4. Creates the form: `POST /custFormsMashas`.
+5. Adds signers: `POST /custFormsMashas/{id}/custSignaturess` for each assigned resource with a user, then the creator, skipping anyone already on the form.
+6. Adds the link: `POST /links`, numbered after the highest existing "טופס NN".
+7. Updates the task: `p_create_forms` = false, and `p_forms_exsist` = '1' if the form was created.
+
+Facts taken from the script:
+
+- `created_form_by` and `sign_name` are given **user IDs** (`CMN_AUDITS.CREATED_BY`, `SRM_RESOURCES.USER_ID`), not resource IDs.
+- `base_url`, `rest_url` and `api_user` are GEL parameters at the top, to change per environment.
+
+What the script does not set: the blueprint, the analyst and developer, and `last_sign`. `FRM00000001` and `FRM00000002` have an empty blueprint.
