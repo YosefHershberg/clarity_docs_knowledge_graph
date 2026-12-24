@@ -23,7 +23,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 
 ## Setup
 
-1. In Studio, check that **Event Enabled** is on for the object `signatures`. Auto-start needs it.
+1. **Event Enabled** must be on for the object `signatures`. It is on (told by Yosef, 2026-12-24).
 2. Administration > Data Administration > Processes > New. Suggested name "Test Round - Notify Handler", ID `test_round_handler`.
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1, with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
@@ -45,7 +45,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 
 ## Not verified
 
-- That `signatures.test_implem` holds a user ID, like `sign_name`. The form's own value matches a signer's user ID, but the rows on `signatures` were all empty on 2026-12-24.
+- That `signatures.test_implem` holds a user ID. On the form it does: 5005002 is shown in Clarity as the person whose user ID it is, not the person whose resource ID it is (Yosef's query and the UI, 2026-12-24). The rows on `signatures` were all empty, so the same is assumed there.
 - The REST names `p_status_form_masha` and `p_test_implem` on the form. `p_status_form_masha` was seen in Studio (2026-12-24). `p_test_implem` follows the usual pattern, but `p_Move_Test` on the change objects shows that the case can differ.
 - That `gel:email` sends the body as HTML, and that a failed send raises an error the script can catch.
 
