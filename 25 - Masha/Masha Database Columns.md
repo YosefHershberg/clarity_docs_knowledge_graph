@@ -67,6 +67,36 @@ A missing column does not prove a missing attribute: calculated and virtual attr
 
 No column is clearly the project's analyst or developer.
 
+## The three change tables
+
+Source: query result pasted by Yosef, 2026-12-24.
+
+| Table | Object | Own columns |
+|---|---|---|
+| `ODF_CA_CHANGE_DATA_BASE` | שינויים במסד הנתונים | `masha_db`, `name_table`, `changes_status`, `status_sub_chang`, `note`, `move_prod_by`, `move_qa_by` (nvarchar); `move_prod_date`, `move_qa_date` (datetime) |
+| `ODF_CA_EXTRA_CHANGES` | שינויים נוספים | `note` nvarchar |
+| `ODF_CA_FILES_FORMS` | קבצים | `nativ_network`, `note` (nvarchar) |
+
+All three also have `id`, `CODE`, `NAME`, `ODF_PARENT_ID`, `ODF_CNCRT_PARENT_ID`, `move_test` bit, `move_prod` bit, `have_changed` bit, `PARTITION_CODE` and the created / last updated columns. `ODF_PARENT_ID` shows that they are subobjects.
+
+## Email columns
+
+Source: same result, 2026-12-24.
+
+| Table | Columns (nvarchar) |
+|---|---|
+| `CMN_SEC_USERS` | `EMAIL_ADDRESS`, `SECONDARY_EMAIL`, `SMS_EMAIL_ADDRESS` |
+| `SRM_RESOURCES` | `EMAIL`, `SMS_EMAIL` |
+
+## Values seen in the data
+
+Source: form and signature rows pasted by Yosef, 2026-12-24.
+
+- The template (code `1`, `id` 5000000) is in status 1 and has five signers. `last_sign` is set on signature row 5004000.
+- `FRM00000011` is in status 1 with six signers and exactly one last signer, so it suits a test of the signature round.
+- `FRM00000006` and `FRM00000010` are in status 9, although the round process does not exist yet. They were created while the template itself held status 9.
+- Some forms have no last signer, for example `FRM00000006`.
+
 ## CMN_AUDITS
 
 `ID`, `OBJECT_CODE`, `OBJECT_ID`, `ATTRIBUTE_CODE`, `COLUMN_NAME`, `TABLE_NAME`, `OPERATION_CODE`, `VALUE_BEFORE`, `VALUE_AFTER`, `RAW_VALUE_BEFORE`, `RAW_VALUE_AFTER`, `TRANSACTION_ID`, `IMPERSONATED_BY`, `CREATED_BY`, `CREATED_DATE`, `LAST_UPDATED_BY`, `LAST_UPDATED_DATE`.

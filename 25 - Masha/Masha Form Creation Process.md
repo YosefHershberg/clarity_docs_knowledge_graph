@@ -16,7 +16,7 @@ domain: client
 
 # Masha Form Creation Process
 
-Source: **spec** ("משא תיאור פיתרון 1", section dated 26.7.26). What has been seen working is under "Seen in the environment"; the rest is unverified. Attribute details are in [[Masha Forms Data Model]]; Q numbers refer to [[Masha Forms Open Questions]].
+Source: **spec** ("משא תיאור פיתרון 1", section dated 26.7.26). What has been seen working is under "Seen in the environment"; the rest is unverified. Version 2 of the spec (received 2026-12-24) changed this section: the form is created from the template with ID 1, a signer is added only if not already listed, step 10 (removing duplicates) is gone, and the mapping table has only the creator row. Attribute details are in [[Masha Forms Data Model]]; Q numbers refer to [[Masha Forms Open Questions]].
 
 | | |
 |---|---|
