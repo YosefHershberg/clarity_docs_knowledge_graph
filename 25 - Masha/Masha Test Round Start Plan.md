@@ -17,7 +17,7 @@ domain: client
 
 # Masha Test Round Start Plan
 
-Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". **Planned, not built.** Based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Items marked *proposed* are ours and wait for Yosef.
+Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". The script is written, but not yet run in Clarity: [[Masha Test Round Start Script]]. Based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Items marked *proposed* are ours and wait for Yosef.
 
 ## Trigger
 
@@ -33,7 +33,7 @@ Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.co
 |---|---|---|
 | `is_dev` | Custom Script Parameter | `false` by default. `true` in dev |
 | `base_url`, `rest_url`, `api_user` | Fixed in the script, as in [[Masha New Form Process Script]] | same values |
-| `email_from` | Fixed in the script | not known yet (Q13) |
+| `email_from` | Fixed in the script | not known yet (Q13). While empty, the script refuses to run with `is_dev` = `false` |
 
 ## What the script does
 
@@ -57,10 +57,10 @@ Reading is SQL. Changes go through REST with the session pattern in [[Calling RE
 - **Everyone approved before the start:** process 2 starts from an approval tick, so it would never run. The script logs a warning.
 - **Forms in status 9 from the old template** (`FRM00000006`, `FRM00000010`): the check in step 2 refuses them until their status is set back to 1.
 
-## To verify while building
+## To verify in Clarity
 
 - The REST delete of a `signatures` row and the status update. Neither has been run on this form yet.
-- Whether `gel:email` sends the body as HTML, needed for right-to-left text and a clickable link. Dev has no mail server, so the first real send has to be tested elsewhere.
+- That the email arrives right-to-left with a working link. The body is HTML in a CDATA block, which [community answers](https://community.broadcom.com/communities/community-home/digestviewer/viewthread?MID=721387) say `gel:email` supports since 13.2. Dev has no mail server, so the first real send has to be tested elsewhere.
 
 ## Test in dev
 

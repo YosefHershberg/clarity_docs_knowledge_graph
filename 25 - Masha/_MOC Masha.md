@@ -44,6 +44,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | [[Masha Last Signer Email Script]] | `test_round_last_signer`: process 2 of 4 of the test round, setup and GEL script |
 | [[Masha Signature Emails]] | Texts of the eight round emails, links, `is_dev` rule |
 | [[Masha Test Round Start Plan]] | Plan for test process 1 of 4: starting the signature round |
+| [[Masha Test Round Start Script]] | Setup and GEL script for test process 1 of 4 |
 | [[Masha Forms Open Questions]] | Contradictions and gaps in the spec. **Read before building** |
 
 ## How projects are organised (source: spec)

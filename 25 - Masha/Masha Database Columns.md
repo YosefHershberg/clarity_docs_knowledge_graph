@@ -79,6 +79,21 @@ Source: query result pasted by Yosef, 2026-12-24.
 
 All three also have `id`, `CODE`, `NAME`, `ODF_PARENT_ID`, `ODF_CNCRT_PARENT_ID`, `move_test` bit, `move_prod` bit, `have_changed` bit, `PARTITION_CODE` and the created / last updated columns. `ODF_PARENT_ID` shows that they are subobjects.
 
+### REST names
+
+Source: Clarity's own network calls on `app.proceed-ppm.com`, form 5003007, 2026-12-24, view only.
+
+| Object | Path under `/custFormsMashas/{id}/` |
+|---|---|
+| `signatures` | `custSignaturess` |
+| `change_data_base` | `custChangeDataBases` |
+| `extra_changes` | `custExtraChangess` |
+| `files_forms` | `custFilesFormss` |
+
+On the three change objects, the test flag is `p_Move_Test` (capital M and T) and the prod flag is `p_move_prod`.
+
+The form also has a tab that is not in the spec, "העתקת תוכן טבלאות" (`custMoveTabless`), with fields `p_table_name`, `p_status_form_masha`, `p_status_sub_copy`, `p_move_qa_date`, `p_move_qa_resource`, `p_move_prod_date`, `p_move_prod_by`, `p_notes`.
+
 ## Email columns
 
 Source: same result, 2026-12-24.
