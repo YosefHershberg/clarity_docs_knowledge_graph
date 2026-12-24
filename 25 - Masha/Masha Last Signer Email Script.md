@@ -1,0 +1,193 @@
+---
+title: Masha Last Signer Email Script
+tags:
+  - masha
+  - process
+  - dev
+aliases:
+  - test_round_last_signer
+canonical: true
+client: masha
+source: told by Yosef
+verified: false
+audience: dev
+domain: client
+---
+
+# Masha Last Signer Email Script
+
+Process 2 of 4 in the test signature round ("פניה לחותם האחרון"): when all the other signers have approved, email the last signer to sign and choose the handler. Yosef asked for the script on 2026-12-24. The round is described in [[Masha Signature Rounds]].
+
+Status: tested outside Clarity only, with a mock of Clarity's tags and an in-memory database. Not yet run in Clarity. The sender address (`mail_from`) is not known yet and must be filled in before `is_dev` is `false`.
+
+## Setup
+
+1. In Studio, check that **Event Enabled** is on for the object `signatures`. Auto-start needs it.
+2. Administration > Data Administration > Processes > New. Suggested name "Test Round - Email Last Signer", ID `test_round_last_signer`.
+3. Objects: primary object **חתימות** (`signatures`).
+4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1 and "אישור העברה לטסט" [Previous Value] = 0. Leave "Do not start a new process if one is already running" off.
+5. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
+6. In dev, set the Custom Script Parameter `is_dev` to `true`.
+7. Validate, then set the mode to Active.
+
+## Behaviour
+
+- The form's status is checked in the script, because the documentation does not say that a start condition can read the parent object.
+- `is_dev` is `false` by default (told by Yosef). The email is sent only when the value is exactly `false`; any other value writes it to the process messages.
+- Exactly one last signer is required (told by Yosef). Otherwise an error is logged and nothing is sent.
+- It follows the spec exactly (told by Yosef): the last signer's own tick can send the email again while the form is in status 2. If the last signer is the only signer, nothing is sent before their own tick.
+- The email text is from "משא תיאור פיתרון 2" (spec), with "על מנת השלים" corrected to "על מנת להשלים".
+- The link opens the signatures tab. Its address was seen in the UI of app.proceed-ppm.com, 2026-12-24.
+- The script writes nothing to Clarity.
+
+## Script
+
+```xml
+<!--
+  Process : test_round_last_signer
+  Object  : Signatures (signatures). Auto-start on Update: approved_test = 1 and previous value = 0
+
+  1. Find the form of the signature row that was ticked
+  2. Continue only if the form is in the test signature round (status 2)
+  3. Check that the form has exactly one last signer
+  4. Check that all the other signers have approved
+  5. Email the last signer: sign, and choose who will do the move to test
+
+  The script only reads data and sends one email. It changes nothing in Clarity.
+-->
+<gel:script xmlns:core="jelly:core"
+            xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
+            xmlns:sql="jelly:sql">
+
+  <!-- Custom Script Parameter, shown on the action's page in the process.
+       false : send the email
+       true  : do not send, write the email to the process messages (use this in dev) -->
+  <gel:parameter var="is_dev" default="false"/>
+
+  <!-- Settings: fixed values, edit them here when moving to another environment
+       mail_from : TODO sender address of the email. Must be filled in before is_dev is false
+       mail_from_name : sender name that the recipient sees
+       base_url  : address users open in the browser, used in the link to the form -->
+  <core:set var="mail_from" value=""/>
+  <core:set var="mail_from_name" value="Clarity"/>
+  <core:set var="base_url" value="https://app.proceed-ppm.com"/>
+
+  <!-- Clarity fills gel_objectInstanceId with the ID of the signature row that started the process -->
+  <core:set var="signatureId">${gel_objectInstanceId}</core:set>
+
+  <!-- A. Read everything the checks need.
+       core:catch stores an error in readError instead of stopping the script -->
+  <core:catch var="readError">
+    <gel:setDataSource dbId="Niku" var="connect"/>
+
+    <!-- The form, how many last signers it has, and how many of the others have not approved yet.
+         An empty checkbox value counts as not ticked -->
+    <sql:query dataSource="${connect}" escapeText="false" var="formRows">
+      SELECT f.id form_id,
+             f.code form_code,
+             f.name form_name,
+             f.status_form_masha form_status,
+             (SELECT COUNT(*)
+              FROM   odf_ca_signatures a
+              WHERE  a.odf_parent_id = f.id
+              AND    a.last_sign = 1) last_count,
+             (SELECT COUNT(*)
+              FROM   odf_ca_signatures b
+              WHERE  b.odf_parent_id = f.id
+              AND    COALESCE(b.last_sign, 0) = 0
+              AND    COALESCE(b.approved_test, 0) = 0) missing_count
+      FROM   odf_ca_signatures s
+      JOIN   odf_ca_forms_masha f ON f.id = s.odf_parent_id
+      WHERE  s.id = ?
+      <sql:param value="${signatureId}"/>
+    </sql:query>
+    <core:forEach items="${formRows.rows}" var="row">
+      <core:set var="formId">${row.form_id}</core:set>
+      <core:set var="formCode">${row.form_code}</core:set>
+      <!-- value="..." keeps characters such as & in the name as they are -->
+      <core:set var="formName" value="${row.form_name}"/>
+      <core:set var="formStatus">${row.form_status}</core:set>
+      <core:set var="lastCount">${row.last_count}</core:set>
+      <core:set var="missingCount">${row.missing_count}</core:set>
+    </core:forEach>
+
+    <!-- The last signer's email address. sign_name holds a user ID -->
+    <core:if test="${!empty(formId)}">
+      <sql:query dataSource="${connect}" escapeText="false" var="signerRows">
+        SELECT u.email_address mail_to
+        FROM   odf_ca_signatures s
+        JOIN   cmn_sec_users u ON u.id = s.sign_name
+        WHERE  s.odf_parent_id = ?
+        AND    s.last_sign = 1
+        <sql:param value="${formId}"/>
+      </sql:query>
+      <core:forEach items="${signerRows.rows}" var="row">
+        <core:set var="mailTo">${row.mail_to}</core:set>
+      </core:forEach>
+    </core:if>
+  </core:catch>
+
+  <!-- B. The checks, in order. Only the first one that applies runs, and "otherwise" is reached only if all is well -->
+  <core:choose>
+    <core:when test="${readError != null}">
+      <gel:log level="ERROR">No email sent. Could not read the data of signature ${signatureId}. ${readError}</gel:log>
+    </core:when>
+    <core:when test="${empty(formId)}">
+      <gel:log level="ERROR">No email sent. No form found for signature ${signatureId}</gel:log>
+    </core:when>
+    <!-- 2 = test signature round -->
+    <core:when test="${formStatus != '2'}">
+      <gel:log level="INFO">No email needed. Form ${formCode} is in status ${formStatus}, not in the test signature round (2)</gel:log>
+    </core:when>
+    <core:when test="${lastCount != '1'}">
+      <gel:log level="ERROR">No email sent. Form ${formCode} must have exactly one last signer, but has ${lastCount}</gel:log>
+    </core:when>
+    <core:when test="${missingCount != '0'}">
+      <gel:log level="INFO">No email yet. Form ${formCode} is still waiting for ${missingCount} approvals</gel:log>
+    </core:when>
+    <core:when test="${empty(mailTo)}">
+      <gel:log level="ERROR">No email sent. The last signer of form ${formCode} has no user or no email address</gel:log>
+    </core:when>
+
+    <core:otherwise>
+      <!-- C. The email text. The link opens the signatures tab of the form -->
+      <core:set var="formUrl" value="${base_url}/pm/#/customobjects/custFormsMashas/${formId}/custSignaturess/grid"/>
+      <core:set var="mailSubject" value="טופס ${formName}, סיים סבב חתימות לטסט"/>
+      <core:set var="line1" value="לידיעתך, טופס ${formName}, ID ${formCode} סיים סבב חתימות מקדים לפני העלאה לטסט."/>
+      <core:set var="line2" value="על מנת להשלים את העלאת הטופס, נדרשת חתימתך בטופס והזנת הגורם המטפל להעלאה לטסט."/>
+      <core:set var="line3" value="ניתן לבצע פעולות אלו בלינק הבא:"/>
+
+      <!-- D. Send, or only log. The email goes out only when is_dev is exactly false -->
+      <core:choose>
+        <core:when test="${!is_dev.toString().trim().equalsIgnoreCase('false')}">
+          <gel:log level="INFO">is_dev is ${is_dev}, so the email was not sent. To: ${mailTo} | Subject: ${mailSubject} | Body: שלום ${line1} ${line2} ${line3} ${formUrl} תודה, והמשך יום נעים</gel:log>
+        </core:when>
+        <core:when test="${empty(mail_from)}">
+          <gel:log level="ERROR">No email sent for form ${formCode}. Fill in mail_from at the top of the script</gel:log>
+        </core:when>
+        <core:otherwise>
+          <core:catch var="mailError">
+            <gel:email from="${mail_from}" fromName="${mail_from_name}" to="${mailTo}" subject="${mailSubject}">
+              <div dir="rtl" style="text-align:right; font-family:Arial, sans-serif;">
+                <p>שלום</p>
+                <p>${line1}</p>
+                <p>${line2}</p>
+                <p>${line3} <a href="${formUrl}">חתימות</a></p>
+                <p>תודה, והמשך יום נעים</p>
+              </div>
+            </gel:email>
+          </core:catch>
+          <core:choose>
+            <core:when test="${mailError != null}">
+              <gel:log level="ERROR">The email for form ${formCode} to ${mailTo} failed. ${mailError}</gel:log>
+            </core:when>
+            <core:otherwise>
+              <gel:log level="INFO">Email for form ${formCode} sent to the last signer, ${mailTo}</gel:log>
+            </core:otherwise>
+          </core:choose>
+        </core:otherwise>
+      </core:choose>
+    </core:otherwise>
+  </core:choose>
+</gel:script>
+```
