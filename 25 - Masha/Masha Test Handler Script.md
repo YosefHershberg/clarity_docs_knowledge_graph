@@ -46,7 +46,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 ## Not verified
 
 - That `signatures.test_implem` holds a user ID, like `sign_name`. The form's own value matches a signer's user ID, but the rows on `signatures` were all empty on 2026-12-24.
-- The REST names `p_status_form_masha` and `p_test_implem` on the form. They follow the usual pattern, but `p_Move_Test` on the change objects shows that the case can differ.
+- The REST names `p_status_form_masha` and `p_test_implem` on the form. `p_status_form_masha` was seen in Studio (2026-12-24). `p_test_implem` follows the usual pattern, but `p_Move_Test` on the change objects shows that the case can differ.
 - That `gel:email` sends the body as HTML, and that a failed send raises an error the script can catch.
 
 ## Script
@@ -206,12 +206,12 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
       <core:when test="${is_dev == 'false'}">
         <core:catch var="mailError">
           <gel:email from="${email_from}" fromName="Clarity" to="${handlerEmail}" subject="${mailSubject}"><![CDATA[<div dir="rtl">
-<p>שלום</p>
-<p>לידיעתך, טופס ${safeName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט.<br/>
-הטיפול בהעלאת הטופס לטסט הועבר לאחריותך.<br/>
-לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה "הועבר לטסט"<br/>
-ניתן לבצע פעולה זו בלינק הבא: <a href="${formUrl}">${formUrl}</a></p>
-<p>תודה, והמשך יום נעים</p>
+<div>שלום</div>
+<div>לידיעתך, טופס ${safeName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט.</div>
+<div>הטיפול בהעלאת הטופס לטסט הועבר לאחריותך.</div>
+<div>לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה "הועבר לטסט"</div>
+<div>ניתן לבצע פעולה זו בלינק הבא:&#160;<a href="${formUrl}">${formUrl}</a></div>
+<div>תודה, והמשך יום נעים</div>
 </div>]]></gel:email>
           <gel:log level="INFO">Email sent to handler ${handlerName}</gel:log>
         </core:catch>
