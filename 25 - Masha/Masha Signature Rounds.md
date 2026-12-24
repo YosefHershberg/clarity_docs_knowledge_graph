@@ -41,7 +41,7 @@ In the test round each part is a separate process (Yosef, 2026-12-24):
 | 1 | התנעת תהליך העלאה לטסט 1 מתוך 4 | [[Masha Test Round Start Plan]] |
 | 2 | פניה לחותם האחרון תהליך 2 מתוך 4 | being planned |
 | 3 | פניה לגורם המטפל תהליך 3 מתוך 4 | being planned |
-| 4 | סגירת טיפול העלאה לטסט תהליך 4 מתוך 4 | being planned |
+| 4 | סגירת טיפול העלאה לטסט תהליך 4 מתוך 4 | [[Masha Close Test Process Script]] |
 
 All four scripts have the `is_dev` parameter described in [[Masha Signature Emails]].
 
