@@ -33,7 +33,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 
 ## Behaviour
 
-- Runs only from status 9, בהעברה לטסט (*proposed*, waiting for Yosef; the spec has no such condition). In any other status it unticks the box and logs a warning.
+- Closes the form from **any status**, as in the spec (Yosef, 2026-12-24, who chose this over a check for status 9). So ticking the box before the signatures are done, or on a form already in the prod stage, also sets status 3.
 - Order: change rows, then the form's status and date, then the emails. The spec lists the email first, but its text says the status has already changed.
 - If a change row or the form update fails, the form is not closed, nothing is emailed and the box is unticked, so the handler can tick it again. Rows already ticked are skipped on the next run.
 - Emails go to every signer once, including the last signer, so the number of last signers is not checked here. Text: test email 4 in [[Masha Signature Emails]].
@@ -52,12 +52,12 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   Process : close_test_upload (test round, process 4 of 4)
   Object  : forms_masha. Auto-start on Update: move_treat_test = 1 and previous value = 0
 
-  1. Check that the form is in status 9 (in transfer to test)
-  2. Tick move_test on every row of the three change tabs of the form
-  3. Set the form's status to 3 (moved to test) and date_move_qa to today
-  4. Email all the signers
+  1. Tick move_test on every row of the three change tabs of the form
+  2. Set the form's status to 3 (moved to test) and date_move_qa to today
+  3. Email all the signers
 
-  If step 1, 2 or 3 fails, the form is not closed, no email is sent, and move_treat_test is unticked
+  The form is closed from any status: the current status is not checked.
+  If step 1 or 2 fails, the form is not closed, no email is sent, and move_treat_test is unticked
   so that the handler can tick it again.
 
   How the script works:
@@ -111,7 +111,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:set var="sessionID" value="${secId.getSessionId()}"/>
 
     <sql:query dataSource="${connect}" escapeText="false" var="formRows">
-      SELECT f.name form_name, f.code form_code, f.status_form_masha form_status
+      SELECT f.name form_name, f.code form_code
       FROM   odf_ca_forms_masha f
       WHERE  f.id = ?
       <sql:param value="${formId}"/>
@@ -119,7 +119,6 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:forEach items="${formRows.rows}" var="row">
       <core:set var="formName" value="${row.form_name}"/>
       <core:set var="formCode" value="${row.form_code}"/>
-      <core:set var="formStatus">${row.form_status}</core:set>
     </core:forEach>
 
     <!-- The change rows that are not ticked yet, from the three tabs.
@@ -156,10 +155,6 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:when test="${initError != null}">
       <core:set var="problems" value="${problems + 1}"/>
       <gel:log level="ERROR">The form was not closed. Reading form ${formId} failed. ${initError}</gel:log>
-      <core:expr value="${steps.add('untick')}"/>
-    </core:when>
-    <core:when test="${formStatus != '9'}">
-      <gel:log level="WARN">The form was not closed. Form ${formCode} is in status ${formStatus}, not 9 (in transfer to test). The box is unticked.</gel:log>
       <core:expr value="${steps.add('untick')}"/>
     </core:when>
     <core:otherwise>
