@@ -46,6 +46,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | [[Masha Test Round Start Plan]] | Plan for test process 1 of 4: starting the signature round |
 | [[Masha Test Round Start Script]] | Setup and GEL script for test process 1 of 4 |
 | [[Masha Forms Open Questions]] | Contradictions and gaps in the spec. **Read before building** |
+| [[Masha Close Test Process Script]] | Test process 4 of 4: script that closes the test upload |
 
 ## How projects are organised (source: spec)
 

@@ -120,4 +120,10 @@ Source: form and signature rows pasted by Yosef, 2026-12-24.
 
 The general note [[Domain 10 - Audit Documents Processes]] lists other names (`OBJECT_INSTANCE_ID`, `OLD_VALUE`, `NEW_VALUE`, `CHANGED_BY`, `CHANGED_DATE`), marked there as unverified. They do not exist in this database.
 
+## REST names of the form attributes
+
+Source: Studio, object `forms_masha`, Attributes list on `app.proceed-ppm.com`, 2026-12-24, view only.
+
+The API Attribute ID is `p_` + the attribute ID, with two exceptions: `move_form_test` is `p_Move_form_test`, and `move_sign_prod` is `p_ove_sign_prod` (typo in the system). On the three change subobjects, `move_test` is `p_Move_Test` and `move_prod` is `p_move_prod` (seen in Clarity's own REST calls).
+
 See also: [[Masha Forms Data Model]], [[Masha Form Creation Process]].
