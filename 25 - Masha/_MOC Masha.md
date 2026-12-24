@@ -42,6 +42,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | [[Masha New Form Process Script]] | `create_form_from_task`: the new process Yosef asked for, setup and GEL script |
 | [[Masha Signature Rounds]] | `Sign_for_test` and `Sign_for_prod`: signatures, handler, completion |
 | [[Masha Last Signer Email Script]] | `test_round_last_signer`: process 2 of 4 of the test round, setup and GEL script |
+| [[Masha Test Handler Script]] | `test_round_handler`: process 3 of 4 of the test round, setup and GEL script |
 | [[Masha Signature Emails]] | Texts of the eight round emails, links, `is_dev` rule |
 | [[Masha Test Round Start Plan]] | Plan for test process 1 of 4: starting the signature round |
 | [[Masha Test Round Start Script]] | Setup and GEL script for test process 1 of 4 |
