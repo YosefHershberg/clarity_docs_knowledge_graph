@@ -66,6 +66,13 @@ Logs into XOG as admin. Selects tasks that have a resource assigned whose UNIQUE
   - Comment says team resources are identified by prresourcetype=1 in SRM_RESOURCES, but the code uses UNIQUE_NAME LIKE 'TM%' (unescaped LIKE, name-based).
   - Every candidate task is GET and PUT on every run because there is no changed-only filter.
 
+## Prod authentication
+Source: **prod** scripts pasted by Yosef 2026-12-27 (main script last changed 2026-11-12). Only authentication and date handling were read here; the rest was not compared with dev.
+- **Main script, task PUTs** (Must Start On, SNET, finish date): Clarity REST API key from `ODF_CA_API_TOKEN`, where `active = 1` and `api_id = 'clarity_p'`. Sends `Authorization: 'Bearer ' || p_key` and `x-api-ppm-client` = column `client`. Dev has the key hard-coded.
+- **Main script, autoschedule POST** (`/niku/odata/SubmitAutoscheduleJobFast`): internal `admin` session, renewed after 7 minutes.
+- **Second script** (tasks with Team resources): internal `admin` session for all Clarity calls.
+- **Dates:** "today" is taken in `Asia/Jerusalem`. According to the script's comment, the DB server runs in Australia/Melbourne, so `CURRENT_DATE` is already tomorrow after 15:00 Israel time.
+
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Autoschedule on All Projects.gel.xml` — 2 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.

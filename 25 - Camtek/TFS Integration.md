@@ -109,7 +109,7 @@ A Draft process *TFS - update prcomplete from tfs* would also pull % complete. T
 - Mapped attributes must remain in the **Audit Trail**.
 - Resource lookups to TFS users are by display name; unknown users leave `System.AssignedTo` blank rather than failing.
 - The process stamps `tfs_update` (Clarity → TFS) and `tfsto_update` (TFS → Clarity) for troubleshooting.
-- **prod** (script pasted by Yosef, 2026-12-27): [[Autoschedule on All in Going]] reads the Azure key from `ODF_CA_API_TOKEN` (columns used: `p_key`, `client`, `active`, `api_id`; row `api_id = 'tfs'`) instead of a hard-coded literal. Other prod processes, and whether this object exists in dev, are not checked. No script in the 2026-11-24 dev export uses it.
+- **prod** (script pasted by Yosef, 2026-12-27): [[Autoschedule on All in Going]] reads the Azure key from `ODF_CA_API_TOKEN` (columns used: `p_key`, `client`, `active`, `api_id`; row `api_id = 'tfs'`) instead of a hard-coded literal. The table also holds a Clarity REST key (`api_id = 'clarity_p'`), used by [[Autoschedule on All Projects]] in prod. Other prod processes, and whether this object exists in dev, are not checked. No script in the 2026-11-24 dev export uses it.
 - For *calling REST from GEL inside Clarity*, the vault's binding pattern is [[Calling REST from GEL]]. For **Azure DevOps**, dev scripts send a hard-coded `Bearer` key in every script — move it to one process parameter or a secured lookup, and rotate it (it is in the spec and in the dev scripts).
 
 Related scripts: `GEL Scripts/` — e.g. *Update task - tfs project type On going new trigert v3.gel.xml*, *Change status from TFS to clatiry task of project On Going- JOB.gel.xml*; index in [[GEL Script Index]].

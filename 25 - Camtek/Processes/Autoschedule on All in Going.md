@@ -80,6 +80,7 @@ Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with th
 - **turn off** and **turn On**: same code, including the 30 s sleep.
 - **gel**: one functional difference. Prod reads the Azure DevOps key from the custom object table `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used); dev has the key hard-coded. The script does not check that a row was found.
 - The dev comment "in prod change to odf_ca_project" was **not** applied: prod also joins `odf_ca_inv` for `type_in`.
+- Both environments use `CURRENT_DATE`, the DB server's date (Australia/Melbourne, according to a comment in the prod script of [[Autoschedule on All Projects]]). The nightly run at 00:00 Israel time gets the right date; a manual run after about 15:00 Israel time (winter) gets tomorrow's date.
 - The order (Azure dates sent before the autoschedule), the single catch around the whole loop and the missing overdue-task step are the same in prod.
 
 ## Known failure: one 502 leaves the TFS flag off
