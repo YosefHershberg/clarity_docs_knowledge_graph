@@ -61,6 +61,20 @@ Selects the triggering task when delete_task = 0 and tfs_tasknum is not empty. I
   - Inline bearer token in the script (redacted here).
   - Session id is logged at INFO level (debug_flag defaults to 1).
 
+## Prod compared with dev
+Prod script, paste-ready: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going.gel.xml` (no key values; rebuilt from the dev export plus the prod difference).
+Source: **prod** script pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The prod start condition and process settings were not checked.
+- One functional difference: prod reads the Azure DevOps key from `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used, no check that a row was found); dev has the key hard-coded.
+- The query's missing AND/OR parentheses are the same in prod. The OR branch is never true (`!= null`), so the query still returns only the triggering task; the type and parent checks rely on the start condition.
+
+## Known failure: task deleted before the process runs
+Source: **prod**, process messages and Global Audit Trail read 2026-12-27 (instance 8013970, 2026-12-23 08:31).
+- Error: `BPM-0545`, caused by `BPM-0519: ... Object with name 'thisTask' refers to object 'task' bound to the instance '5402481' is not found`. The stack stops in `ExecuteCustomAction` / `RuntimeObject.refreshObject`, so the engine failed **before** the GEL script started. No script change can prevent it.
+- Audit trail: a user set *TFS Active/Non Active* 1 → 0 at 08:31 and deleted the same task (*QA Validation on 10.0 Rel Branch - VL*) at 08:31. The match with task 5402481 is by time and values; the audit search does not find the internal id.
+- *TFS Number* was still 136748 when the task was deleted, so this run did not delete the Azure work item. It is probably orphaned (not checked in Azure). Two tasks deleted by the same user at 08:28 and 08:32 had an empty *TFS Number* by then, which fits a process that finished in time.
+- Retry cannot work, because the task no longer exists. Cancel the run and handle the work item in Azure DevOps by hand.
+- Prevention: after setting Non Active, wait until *TFS Number* is empty, then delete the task.
+
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/TFS - delete task from project type On Going.gel.xml` — 1 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.
