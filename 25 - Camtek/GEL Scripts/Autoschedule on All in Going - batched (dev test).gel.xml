@@ -1,0 +1,579 @@
+<!-- DEV VERSION for testing. Do not copy to prod: the Azure token and the sendToAzure switch are different there -->
+<!-- LAST CHANGED: 27/12/2026 - (502) "must start on" is sent in batches (batchSize tasks in one PUT) instead of one PUT per task, no retries
+                                    a batch or task that fails is logged as WARN, so it should not fail the action and "turn On" runs
+                                    if the autoschedule or the script itself fails, flegtfs is set back to 1 here, because "turn On" will not run
+                                    the session ID is no longer written to the process log
+                                    the Azure updates and the autoschedule call did not change -->
+<!-- LAST CHANGED: 02/12/2025-->
+<!-- Project on ALL in Going -->
+<!-- on investments active = 1 is_template = 0 pct_complete < 100 : 
+	1. get tasks of this investments without predecessor and percent complete = 0 
+			for this tasks  "must start on" = getdate() 
+	
+	2. get tasks of this investments without predecessor and 0 < percent complete < 100  and "must start on" is not null 
+			for this must start on  = null
+	
+	3. for each investment execute autoschedule job with actual date  
+-->
+<gel:script xmlns:core="jelly:core" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:mail="jelly:email" xmlns:soap="jelly:com.niku.union.gel.SOAPTagLibrary" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sql="jelly:sql" xmlns:util="jelly:util" xmlns:xog="http://www.niku.com/xog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:set var="failedTasks" value="${0}"/>
+			<core:set var="autoscheduleFailed" value="${0}"/>
+			<core:set var="partlyFailed" value="${0}"/>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+				<!-- (502) tasks in one "must start on" call. The documented limit for a batch PUT is 50 -->
+				<core:set var="batchSize" value="${25}"/>
+				
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+					<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login}"/>
+				</core:if>
+				
+				<!-- DEV: the Azure token is hard-coded. In prod it is read from ODF_CA_API_TOKEN -->
+				<core:set var="JWT_TOKEN" value="Bearer PASTE_THE_DEV_AZURE_TOKEN_HERE"/>
+				<!-- DEV: 0 = do not send anything to Azure, 1 = send. Azure is the LIVE project (Falcon), also from dev -->
+				<core:set var="sendToAzure" value="${0}"/>
+		
+				<!-- get investments active non-templates and  % complete < 100 -->
+				<sql:query dataSource="${connect}" escapeText="false" var="ActiveInvestments">
+					<![CDATA[
+						SELECT DISTINCT inv.id, inv.code, inv.odf_object_code, 
+							--case when inv.odf_object_code = 'cmn_team_inv' then 'custCmnTeamInvs'
+							--	when inv.odf_object_code = 'features' then 'custFeaturess'
+							--	when  inv.odf_object_code = 'project' then 'projects'
+							--	end link_obj_p_old,
+								'projects' link_obj_p,
+							inv.SCHEDULE_START
+						FROM inv_investments inv
+						join odf_Ca_inv ocp on ocp.id = inv.id  --!!!!!!!  in prod change to odf_ca_project  !!!!!!
+						WHERE inv.is_active = 1 
+						AND inv.odf_template = 0
+						AND inv.inv_percent_complete < 1
+						--AND inv.odf_object_code IN ('cmn_team_inv','features','project')
+						and ocp.type_in = '3' --in going
+						and inv.id not in (select PRRECORDID from PRLOCK )
+										  
+					]]>
+				</sql:query>
+	
+	
+																				
+																			   
+	
+	
+				<core:if test="${ActiveInvestments.getRowCount() == 0}">
+					<gel:log>no need update</gel:log>
+				</core:if>
+				<core:if test="${ActiveInvestments.getRowCount() != 0}">
+				<!-- for each investment -->
+					<core:forEach trim="true" items="${ActiveInvestments.rows}" var="investment">
+						<!-- get formated date  -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TodayDate">
+							<![CDATA[
+								SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') as today_iso,
+									   replace( TO_CHAR('${investment.SCHEDULE_START}'::timestamp, 'DD/MM/YYYY'),'/','%2F') as today_formatted
+							]]>
+						</sql:query>
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Processing investment: ${investment.code} (ID: ${investment.id})</gel:log>
+						</core:if>
+						
+						<!-- STEP 1: Tasks (without predecessor or (prfinish of predecessor < currentdate and status != 'not started)) and with % complete = 0 ->  "must start on" = current_date -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TasksToSetMustStartOn">
+							<![CDATA[
+												SELECT t.PRID, t.prname
+								FROM prtask t
+								LEFT JOIN ODF_TASK_V2 tv ON tv.odf_pk = t.prid
+								WHERE t.prprojectid = ${investment.id}
+								AND t.PRPCTCOMPLETE = 0
+								AND t.PRISTASK = 1
+								AND (
+									(NOT EXISTS (
+										SELECT 1 
+										FROM PRDEPENDENCY d 
+										WHERE d.PRSUCCTASKID = t.PRID
+									) 
+										AND  
+										tv.constraint_snet IS NULL
+									)
+									OR( EXISTS (
+										SELECT 1 
+										FROM PRDEPENDENCY d 
+										INNER JOIN prtask pred ON d.PRPREDTASKID = pred.PRID
+										WHERE d.PRSUCCTASKID = t.PRID
+										AND pred.PRFINISH IS NOT NULL 
+										AND pred.PRFINISH < CURRENT_DATE  
+										AND pred.PRSTATUS != 0
+									)
+									AND NOT EXISTS (
+										SELECT 1
+										FROM PRDEPENDENCY d2
+										JOIN prtask pred2 
+										ON d2.PRPREDTASKID = pred2.PRID
+										WHERE d2.PRSUCCTASKID = t.PRID
+										AND pred2.PRSTATUS = 0
+									  )
+									 AND 
+									tv.constraint_snet IS NULL
+									)
+									OR 
+									(
+									 ( tv.constraint_snet  IS NOT NULL AND  tv.constraint_snet::date < CURRENT_DATE)
+									)
+								)
+							]]>
+						</sql:query>
+						
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Found ${TasksToSetMustStartOn.rowCount} tasks to set 'must start on' date for investment ${investment.code}</gel:log>
+						</core:if>
+						
+						<!-- (502) set must start on in batches - REST API -->
+						<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks" var="restResource"/>
+						<core:set var="taskTotal" value="${TasksToSetMustStartOn.getRowCount()}"/>
+						<core:set var="taskNo" value="${0}"/>
+						<core:set var="batchCount" value="${0}"/>
+						<core:forEach trim="true" items="${TasksToSetMustStartOn.rows}" var="task">
+							<core:set var="taskNo" value="${taskNo + 1}"/>
+							<core:set var="batchCount" value="${batchCount + 1}"/>
+							<!-- add the task to the current batch -->
+							<core:choose>
+								<core:when test="${batchCount == 1}">
+									<core:set var="batchItems" value='{"_internalId": ${task.PRID}, "mustStartOnDate": "${TodayDate.rows[0].today_iso}T00:00:00"}'/>
+									<core:set var="batchIds" value="ID ${task.PRID}"/>
+								</core:when>
+								<core:otherwise>
+									<core:set var="batchItems" value='${batchItems}, {"_internalId": ${task.PRID}, "mustStartOnDate": "${TodayDate.rows[0].today_iso}T00:00:00"}'/>
+									<core:set var="batchIds" value="${batchIds}, ${task.PRID}"/>
+								</core:otherwise>
+							</core:choose>
+							
+							<!-- send when the batch is full or this is the last task -->
+							<core:if test="${batchCount == batchSize or taskNo == taskTotal}">
+								<core:set var="httpCode" value="${0}"/>
+								<core:new var="batchResponse" className="java.lang.StringBuffer"/>
+								<core:catch var="putErr">
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									<core:set var="restBody" value='{"d": [${batchItems}]}'/>
+									
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									<core:expr value="${restOs.close()}"/>
+									<core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+									
+									<!-- a 200 can still list single tasks that failed under _errors, so read the answer -->
+									<core:if test="${httpCode == 200}">
+										<core:invoke var="batchIs" on="${restConnection}" method="getInputStream"/>
+										<core:new var="batchIsr" className="java.io.InputStreamReader">
+											<core:arg type="java.io.InputStream" value="${batchIs}"/>
+											<core:arg type="java.lang.String" value="utf-8"/>
+										</core:new>
+										<core:new var="batchBr" className="java.io.BufferedReader">
+											<core:arg type="java.io.Reader" value="${batchIsr}"/>
+										</core:new>
+										<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										<core:while test="${nextLine != null}">
+											<core:expr value="${batchResponse.append(nextLine)}"/>
+											<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										</core:while>
+										<core:expr value="${batchBr.close()}"/>
+									</core:if>
+								</core:catch>
+								
+								<core:set var="errPos" value="${batchResponse.indexOf('_errors')}"/>
+								<core:choose>
+									<core:when test="${httpCode != 200}">
+										<core:set var="failedTasks" value="${failedTasks + batchCount}"/>
+										<gel:log level="WARN">'must start on' was NOT set to today for ${batchCount} tasks of ${investment.code}, HTTP ${httpCode}: ${batchIds}</gel:log>
+									</core:when>
+									<core:when test="${errPos &gt;= 0}">
+										<core:set var="batchErrors" value="${batchResponse.substring(errPos)}"/>
+										<core:if test="${!batchErrors.replaceAll(' ', '').startsWith('_errors&quot;:[]')}">
+											<core:set var="partlyFailed" value="${partlyFailed + 1}"/>
+											<gel:log level="WARN">'must start on' was NOT set to today for some tasks of ${investment.code}. Batch: ${batchIds}. Answer: ${batchErrors}</gel:log>
+										</core:if>
+									</core:when>
+									<core:otherwise>
+										<core:if test="${debug_flag != 0}">
+											<gel:log>'must start on' set to today for ${batchCount} tasks (${taskNo} of ${taskTotal}): ${batchIds}</gel:log>
+										</core:if>
+									</core:otherwise>
+								</core:choose>
+								<core:set var="batchCount" value="${0}"/>
+							</core:if>
+						</core:forEach>
+						
+						
+						
+						<core:if test="${sendToAzure == 1}">
+							<!--Update finish and start in tfs and turn off the process of do update task in tfs  -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TaskstDate">
+							<![CDATA[
+										  select TO_CHAR(NOW(), 'YYYY-MM-DD"T"HH24:MI:SS') as CURRENT_DATE_,t.prstart,t.prfinish,
+										  t.prexternalid,tfs_tasknum,
+										  t.prprojectid,t.prid
+										  from prtask t join odf_ca_task ot on t.prid = ot.id
+										  join odf_ca_project p on p.id = t.prprojectid
+										  join inv_investments i on i.id = p.id 
+										  where  t.prismilestone=0 and pristask=1
+										  and i.id = ${investment.id}
+										  and ot.tfs_tasknum is not null and ot.tfs_tasknum != ''
+							
+
+							]]>
+						</sql:query>
+						
+						
+									<core:forEach var="rowQ" items="${TaskstDate.rows}" indexVar="index">
+							   <core:set var="restResource" value="https://dev.azure.com/AzCamtek/Falcon/_apis/wit/workitems/${rowQ.tfs_tasknum}?api-version=7.1-preview.3&amp;bypassRules=true"/>
+							  <gel:log>${restResource}</gel:log>
+							   <core:new var="restUrl" className="java.net.URL">
+											 <core:arg type="java.lang.String" value="${restResource}"/>
+							   </core:new>
+							   <core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+							   <core:expr value="${restConnection.setRequestProperty('Authorization', JWT_TOKEN)}"/>
+							   <core:expr value="${restConnection.setRequestProperty('X-HTTP-Method-Override', 'PATCH')}"/>
+							   <core:expr value="${restConnection.setRequestMethod('POST')}"/>
+							   <core:expr value="${restConnection.setRequestProperty('Content-Type','application/json-patch+json')}"/>
+							   <core:expr value="${restConnection.setDoOutput(true)}"/>
+							   <core:set var="restBody" encode="false">
+							   
+							   
+							   <![CDATA[
+															[{
+															"op": "add",
+															"path": "/fields/Clarity.TargetDate",
+														   "value": "${rowQ.prfinish}"
+															}
+
+															,{
+																						"op": "add",
+																						"path": "/fields/Clarity.StartDate",
+																						"value": "${rowQ.prstart}"
+															}
+															]
+							   ]]>
+							   
+							   
+							   
+											 </core:set>
+							   <core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+							   <core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+											 <core:arg type="java.lang.String" value="utf-8"/>
+							   </core:invoke>
+							   <core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+							   <core:choose>
+											 <core:when test="${restConnection.getResponseCode() == 200}">
+															<gel:log >success : 200 </gel:log>
+															<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+											 </core:when>
+											 <core:otherwise>
+															<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+														   <gel:log >${restConnection.getResponseCode()}</gel:log>
+															<gel:log >${restConnection.getErrorStream()}</gel:log>
+															<gel:log >NOT success </gel:log>
+											 </core:otherwise>
+							   </core:choose>
+							   <core:new var="isr" className="java.io.InputStreamReader">
+											 <core:arg type="java.io.InputStream" value="${is}"/>
+							   </core:new>
+							   <core:new var="br" className="java.io.BufferedReader">
+											 <core:arg type="java.io.Reader" value="${isr}"/>
+							   </core:new>
+							   <core:new var="response" className="java.lang.StringBuffer"/>
+							   <core:set var="nextLine" value="${br.readLine()}"/>
+							   <core:while test="${nextLine != null}">
+											 <core:expr value="${response.append(nextLine)}"/>
+											 <core:set var="nextLine" value="${br.readLine()}"/>
+							   </core:while>
+							   <core:expr value="${br.close()}"/>
+							   <core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+							   <core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+							   <core:set var="prjGson" value="${jsonElement.getAsJsonObject()}"/>
+							   <gel:log level="INFO">result json:${prjGson}</gel:log>
+							   <core:set var="createdIdTP" value="${prjGson.get('id').getAsInt()}"/>
+							   <gel:log level="INFO">update Work Item task  ID: ${createdIdTP} put POCAssignedTo </gel:log>
+							   <!-- end put api -->
+							   
+							</core:forEach>		
+						<!--End Update finish and start in tfs and turn off the process of do update task in tfs  -->
+						</core:if>
+						
+						<!-- STEP 2.5: Tasks with predecessor and "must start on != null" ->  "must start on" = null -->
+						<sql:query dataSource="${connect}" escapeText="false" var="TasksToSetMustStartOn">
+							<![CDATA[
+									SELECT  t.PRID,
+										t.prname
+								FROM prtask t
+								JOIN ODF_TASK_V2 tv 
+								  ON t.prid = tv.odf_pk
+								WHERE t.prprojectid =${investment.id}
+								  AND (
+								   
+										(
+										  t.PRPCTCOMPLETE > 0
+										  AND t.PRPCTCOMPLETE < 1
+										  AND tv.constraint_mso IS NOT NULL
+										  AND tv.constraint_snet IS NULL
+										  AND NOT EXISTS (
+											  SELECT 1
+											  FROM PRDEPENDENCY d
+											  WHERE d.PRSUCCTASKID = t.PRID
+										  )
+										)
+
+										OR
+										(
+										  t.PRPCTCOMPLETE = 0
+										  AND tv.constraint_mso IS NOT NULL
+										  AND EXISTS (
+											  SELECT 1
+											  FROM PRDEPENDENCY d
+											  JOIN prtask p
+												ON p.PRID = d.PRPREDTASKID    
+											  WHERE d.PRSUCCTASKID = t.PRID
+												AND p.PRFINISH > CURRENT_DATE  
+										  )
+										)
+									  )
+							]]>
+						</sql:query>
+						
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Found ${TasksToSetMustStartOn.rowCount} tasks to set 'must start on' date for investment ${investment.code}</gel:log>
+						</core:if>
+						
+						<!-- (502) clear must start on in batches - REST API -->
+						<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks" var="restResource"/>
+						<core:set var="taskTotal" value="${TasksToSetMustStartOn.getRowCount()}"/>
+						<core:set var="taskNo" value="${0}"/>
+						<core:set var="batchCount" value="${0}"/>
+						<core:forEach trim="true" items="${TasksToSetMustStartOn.rows}" var="task">
+							<core:set var="taskNo" value="${taskNo + 1}"/>
+							<core:set var="batchCount" value="${batchCount + 1}"/>
+							<!-- add the task to the current batch -->
+							<core:choose>
+								<core:when test="${batchCount == 1}">
+									<core:set var="batchItems" value='{"_internalId": ${task.PRID}, "mustStartOnDate": ""}'/>
+									<core:set var="batchIds" value="ID ${task.PRID}"/>
+								</core:when>
+								<core:otherwise>
+									<core:set var="batchItems" value='${batchItems}, {"_internalId": ${task.PRID}, "mustStartOnDate": ""}'/>
+									<core:set var="batchIds" value="${batchIds}, ${task.PRID}"/>
+								</core:otherwise>
+							</core:choose>
+							
+							<!-- send when the batch is full or this is the last task -->
+							<core:if test="${batchCount == batchSize or taskNo == taskTotal}">
+								<core:set var="httpCode" value="${0}"/>
+								<core:new var="batchResponse" className="java.lang.StringBuffer"/>
+								<core:catch var="putErr">
+									<core:new var="restUrl" className="java.net.URL">
+										<core:arg type="java.lang.String" value="${restResource}"/>
+									</core:new>
+									<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+									<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+									<core:expr value="${restConnection.setDoOutput(true)}"/>
+									<core:set var="restBody" value='{"d": [${batchItems}]}'/>
+									
+									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+										<core:arg type="java.lang.String" value="utf-8"/>
+									</core:invoke>
+									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+									<core:expr value="${restOs.close()}"/>
+									<core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+									
+									<!-- a 200 can still list single tasks that failed under _errors, so read the answer -->
+									<core:if test="${httpCode == 200}">
+										<core:invoke var="batchIs" on="${restConnection}" method="getInputStream"/>
+										<core:new var="batchIsr" className="java.io.InputStreamReader">
+											<core:arg type="java.io.InputStream" value="${batchIs}"/>
+											<core:arg type="java.lang.String" value="utf-8"/>
+										</core:new>
+										<core:new var="batchBr" className="java.io.BufferedReader">
+											<core:arg type="java.io.Reader" value="${batchIsr}"/>
+										</core:new>
+										<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										<core:while test="${nextLine != null}">
+											<core:expr value="${batchResponse.append(nextLine)}"/>
+											<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										</core:while>
+										<core:expr value="${batchBr.close()}"/>
+									</core:if>
+								</core:catch>
+								
+								<core:set var="errPos" value="${batchResponse.indexOf('_errors')}"/>
+								<core:choose>
+									<core:when test="${httpCode != 200}">
+										<core:set var="failedTasks" value="${failedTasks + batchCount}"/>
+										<gel:log level="WARN">'must start on' was NOT cleared for ${batchCount} tasks of ${investment.code}, HTTP ${httpCode}: ${batchIds}</gel:log>
+									</core:when>
+									<core:when test="${errPos &gt;= 0}">
+										<core:set var="batchErrors" value="${batchResponse.substring(errPos)}"/>
+										<core:if test="${!batchErrors.replaceAll(' ', '').startsWith('_errors&quot;:[]')}">
+											<core:set var="partlyFailed" value="${partlyFailed + 1}"/>
+											<gel:log level="WARN">'must start on' was NOT cleared for some tasks of ${investment.code}. Batch: ${batchIds}. Answer: ${batchErrors}</gel:log>
+										</core:if>
+									</core:when>
+									<core:otherwise>
+										<core:if test="${debug_flag != 0}">
+											<gel:log>'must start on' cleared for ${batchCount} tasks (${taskNo} of ${taskTotal}): ${batchIds}</gel:log>
+										</core:if>
+									</core:otherwise>
+								</core:choose>
+								<core:set var="batchCount" value="${0}"/>
+							</core:if>
+						</core:forEach>
+						
+						<!-- STEP 3: Execute autoschedule for this investment  -->
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Executing autoschedule job for investment: ${investment.code}</gel:log>
+						</core:if>
+						
+						<core:set value="${XOGURL}/niku/odata/SubmitAutoscheduleJobFast" var="restResource"/>
+						
+						<core:if test="${debug_flag != 0}">
+							<gel:log>Autoschedule URL: ${restResource}</gel:log>
+						</core:if>
+						
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+						<core:expr value="${restConnection.setRequestMethod('POST')}"/>
+						<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+						<core:expr value="${restConnection.setDoOutput(true)}"/>
+						
+						<core:set var="restBody" encode="false">
+							<![CDATA[
+								{
+									"projectId": "${investment.id}",
+									"backward": "false",
+									"constraints": "false",
+									"honorConstraintsOnStarted": "false",
+									"ignoreAfter": "",
+									"ignoreBefore": "",
+									"publishAfterScheduling": "true",
+									"schedAssignOnLocked": "false",
+									"start": "${TodayDate.rows[0].today_formatted}",
+									"startSuccessorsOnNextDay": "false",
+									"subnets": "false"
+								}
+							]]>
+						</core:set>
+						
+						<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+						<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+							<core:arg type="java.lang.String" value="utf-8"/>
+						</core:invoke>
+						<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+						
+						<core:choose>
+							<core:when test="${restConnection.getResponseCode() == 200}">
+								<core:if test="${debug_flag != 0}">
+									<gel:log>Autoschedule job executed successfully for investment: ${investment.code}</gel:log>
+								</core:if>
+								<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+							</core:when>
+							<core:otherwise>
+								<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+								<core:set var="autoscheduleFailed" value="${autoscheduleFailed + 1}"/>
+								<gel:log level="ERROR">Error executing autoschedule for investment ${investment.code}: ${restConnection.getResponseCode()}</gel:log>
+								
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<gel:log level="ERROR">Error details: ${response.toString()}</gel:log>
+							</core:otherwise>
+						</core:choose>
+						
+						<core:if test="${is != null}">
+							<core:expr value="${is.close()}"/>
+						</core:if>
+						<core:if test="${restOs != null}">
+							<core:expr value="${restOs.close()}"/>
+						</core:if>
+					</core:forEach>
+				</core:if>
+			</core:catch>
+			<core:if test="${failedTasks != 0 or partlyFailed != 0}">
+				<gel:log level="WARN">'must start on' problems in this run: ${failedTasks} tasks in failed batches, ${partlyFailed} batches with single task errors. The next run selects these tasks again if they still need it</gel:log>
+			</core:if>
+			<!-- (502) an ERROR in this action stops the process before "turn On", so set flegtfs back here -->
+			<core:if test="${logicserror != null or autoscheduleFailed != 0}">
+				<core:catch var="flagError">
+					<core:invokeStatic className="java.lang.Thread" method="sleep">
+						<core:arg type="long" value="30000"/>
+					</core:invokeStatic>
+					<sql:update dataSource="${connect}" escapeText="false" var="updateFlegtfs">
+						<![CDATA[
+							update odf_ca_inv
+							set flegtfs = 1
+							where type_in = '3'
+							and id in (select inv.id from inv_investments inv where inv.is_active = 1 and inv.odf_template = 0)
+						]]>
+					</sql:update>
+					<gel:log level="WARN">flegtfs was set back to 1 because this action failed</gel:log>
+				</core:catch>
+				<core:if test="${flagError != null}">
+					<gel:log level="ERROR">flegtfs could NOT be set back to 1: ${flagError}</gel:log>
+				</core:if>
+			</core:if>
+			<core:if test="${logicserror != null}">
+				<gel:log level="ERROR">Logic error occurred: ${logicserror}</gel:log>
+			</core:if>
+		</core:otherwise>
+	</core:choose>
+</gel:script>
