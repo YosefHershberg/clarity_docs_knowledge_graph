@@ -37,6 +37,8 @@ Camtek (semiconductor inspection equipment, Israel) runs Clarity SaaS with a hea
 > Some processes (not all) authenticate differently in each environment. Before writing or changing a script that calls an API, check that process in both.
 > - **dev** (export 2026-11-24): Azure DevOps keys are hard-coded in the scripts.
 > - **prod** (script pasted by Yosef, 2026-12-27): [[Autoschedule on All in Going]] reads the Azure key from the custom object table `ODF_CA_API_TOKEN`: key in `p_key`, filter `active = 1` and `api_id = 'tfs'`. Other prod processes are not checked, nor is whether the table exists in dev.
+> - **Which one where**: calls to **Clarity** (REST, OData) normally use the internal `admin` session (`Authorization: authToken <sessionID>` plus the `sessionId` cookie); calls to **Azure DevOps** use the API token (`Authorization: Bearer <key>`). Confirmed in the prod script of [[Autoschedule on All in Going]].
+> - **Exceptions (dev export)**: six processes call Clarity REST with a hard-coded Clarity API key and the `x-api-ppm-client` header, not the session, for some or all calls: [[Autoschedule on All Projects]], [[Autoschedule on All Projects - new]], [[Autoschedule on Project]], [[update actual by pct complete V2]], [[update actual by pct complete - ALL]], [[test - buggy tasks]]. Their prod versions are not checked. This Clarity key is not the Azure key.
 > - Source of the general rule: **told by Yosef**, 2026-12-27. Never copy key values into this vault. Details: [[TFS Integration]].
 
 ## How to answer a Camtek question (retrieval guide)
