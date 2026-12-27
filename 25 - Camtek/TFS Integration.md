@@ -98,7 +98,7 @@ Refnames appear with two spellings in the spec (create vs update tables); the up
 A Draft process *TFS - update prcomplete from tfs* would also pull % complete. The older [[Change status from TFS to clatiry - JOB]] is On Hold and its job is Paused.
 
 ### Muting during autoschedule
-[[Autoschedule on All in Going]] / *… cmm* set the master's `flegtfs = 0` by SQL, push TFS dates, autoschedule, sleep, then set `flegtfs = 1`. Both *v3* triggers require the parent's `flegtfs = 1`, so the autoschedule's own date changes are **not** sent to Azure DevOps (the work items keep the pre-schedule dates).
+[[Autoschedule on All in Going]] / *… cmm* set the master's `flegtfs = 0` by SQL, push TFS dates, autoschedule, sleep, then set `flegtfs = 1`. Both *v3* triggers require the parent's `flegtfs = 1`, so the autoschedule's own date changes are **not** sent to Azure DevOps (the work items keep the pre-schedule dates until the next nightly run or manual edit; see [[Trigger Map]] chain 5).
 
 ### Reconciliation / one-offs
 *Adjustments in the TFS system : Title & State / Duplicate* (fix titles, states, duplicate links), *Create Project type feature in tfs by ID - loop* (backfill features missing in TFS), [[Delete work items from TFS]] (Excel-driven delete), *Update work item Tfs from clarity tasks* (Draft, weekly reconciliation), *Insert Area field to TFS - tifuli*, *Update link tfs on project*, *Update Retro TFS Tasks*.
