@@ -71,7 +71,7 @@ Source: **prod** script pasted by Yosef 2026-12-27, compared by reading with the
 Source: **prod**, process messages and Global Audit Trail read 2026-12-27 (instance 8013970, 2026-12-23 08:31).
 - Error: `BPM-0545`, caused by `BPM-0519: ... Object with name 'thisTask' refers to object 'task' bound to the instance '5402481' is not found`. The stack stops in `ExecuteCustomAction` / `RuntimeObject.refreshObject`, so the engine failed **before** the GEL script started. No script change can prevent it.
 - Audit trail: a user set *TFS Active/Non Active* 1 → 0 at 08:31 and deleted the same task (*QA Validation on 10.0 Rel Branch - VL*) at 08:31. The match with task 5402481 is by time and values; the audit search does not find the internal id.
-- *TFS Number* was still 136748 when the task was deleted, so this run did not delete the Azure work item. It is probably orphaned (not checked in Azure). Two tasks deleted by the same user at 08:28 and 08:32 had an empty *TFS Number* by then, which fits a process that finished in time.
+- *TFS Number* was still 136748 when the task was deleted, so this run did not delete the Azure work item. It is probably orphaned (not checked in Azure). Control case: another task was set Non Active by the same user at 08:28, the admin session cleared its *TFS Number* (136747) and *TFS Link* at 08:28, and only then was it deleted. The failed task has no such clearing entry.
 - Retry cannot work, because the task no longer exists. Cancel the run and handle the work item in Azure DevOps by hand.
 - Prevention: after setting Non Active, wait until *TFS Number* is empty, then delete the task.
 
