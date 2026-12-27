@@ -1,8 +1,8 @@
-<!-- LAST CHANGED: 27/12/2026 - (502) a task update that gets HTTP 502/503/504 or a connection error is tried up to 3 times
-                                    a task that still fails is logged as WARN, so it no longer fails the action and "turn On" runs
+<!-- LAST CHANGED: 27/12/2026 - (502) "must start on" is sent in batches (batchSize tasks in one PUT) instead of one PUT per task, no retries
+                                    a batch or task that fails is logged as WARN, so it should not fail the action and "turn On" runs
                                     if the autoschedule or the script itself fails, flegtfs is set back to 1 here, because "turn On" will not run
                                     the session ID is no longer written to the process log
-                                    nothing else changed -->
+                                    the Azure updates and the autoschedule call did not change -->
 <!-- LAST CHANGED: 02/12/2025-->
 <!-- Project on ALL in Going -->
 <!-- on investments active = 1 is_template = 0 pct_complete < 100 : 
@@ -25,8 +25,11 @@
 		<core:otherwise>
 			<core:set var="failedTasks" value="${0}"/>
 			<core:set var="autoscheduleFailed" value="${0}"/>
+			<core:set var="partlyFailed" value="${0}"/>
 			<core:catch var="logicserror">
 				<gel:parameter var="debug_flag" default="1"/>
+				<!-- (502) tasks in one "must start on" call. The documented limit for a batch PUT is 50 -->
+				<core:set var="batchSize" value="${25}"/>
 				
 				<!-- Login to XOG -->
 				<gel:parse file="../config/properties.xml" var="properties"/>
@@ -153,19 +156,30 @@
 							<gel:log>Found ${TasksToSetMustStartOn.rowCount} tasks to set 'must start on' date for investment ${investment.code}</gel:log>
 						</core:if>
 						
-						<!-- update must start on = current_date  REST API -->
+						<!-- (502) set must start on in batches - REST API -->
+						<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks" var="restResource"/>
+						<core:set var="taskTotal" value="${TasksToSetMustStartOn.getRowCount()}"/>
+						<core:set var="taskNo" value="${0}"/>
+						<core:set var="batchCount" value="${0}"/>
 						<core:forEach trim="true" items="${TasksToSetMustStartOn.rows}" var="task">
-							<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks/${task.PRID}" var="restResource"/>
+							<core:set var="taskNo" value="${taskNo + 1}"/>
+							<core:set var="batchCount" value="${batchCount + 1}"/>
+							<!-- add the task to the current batch -->
+							<core:choose>
+								<core:when test="${batchCount == 1}">
+									<core:set var="batchItems" value='{"_internalId": ${task.PRID}, "mustStartOnDate": "${TodayDate.rows[0].today_iso}T00:00:00"}'/>
+									<core:set var="batchIds" value="ID ${task.PRID}"/>
+								</core:when>
+								<core:otherwise>
+									<core:set var="batchItems" value='${batchItems}, {"_internalId": ${task.PRID}, "mustStartOnDate": "${TodayDate.rows[0].today_iso}T00:00:00"}'/>
+									<core:set var="batchIds" value="${batchIds}, ${task.PRID}"/>
+								</core:otherwise>
+							</core:choose>
 							
-							<core:if test="${debug_flag != 0}">
-								<gel:log>Setting 'must start on' at ${TodayDate.rows[0].today_iso}T00:00:00 for task ${task.prname} - URL: ${restResource}</gel:log>
-							</core:if>
-							
-							<!-- (502) try the update up to 3 times -->
-							<core:set var="tryNo" value="${1}"/>
-							<core:set var="putDone" value="${false}"/>
-							<core:while test="${putDone == false}">
+							<!-- send when the batch is full or this is the last task -->
+							<core:if test="${batchCount == batchSize or taskNo == taskTotal}">
 								<core:set var="httpCode" value="${0}"/>
+								<core:new var="batchResponse" className="java.lang.StringBuffer"/>
 								<core:catch var="putErr">
 									<core:new var="restUrl" className="java.net.URL">
 										<core:arg type="java.lang.String" value="${restResource}"/>
@@ -175,19 +189,10 @@
 									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
 									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
 									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
-											<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
-									<core:expr value="${restConnection.setConnectTimeout(15000)}"/>
-									<core:expr value="${restConnection.setReadTimeout(60000)}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
 									<core:expr value="${restConnection.setDoOutput(true)}"/>
-							
-									<core:set var="restBody" encode="false">
-										<![CDATA[
-											{
-												"mustStartOnDate": "${TodayDate.rows[0].today_iso}T00:00:00"
-											}
-										]]>
-									</core:set>
-							
+									<core:set var="restBody" value='{"d": [${batchItems}]}'/>
+									
 									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
 									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
 										<core:arg type="java.lang.String" value="utf-8"/>
@@ -195,29 +200,47 @@
 									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
 									<core:expr value="${restOs.close()}"/>
 									<core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+									
+									<!-- a 200 can still list single tasks that failed under _errors, so read the answer -->
+									<core:if test="${httpCode == 200}">
+										<core:invoke var="batchIs" on="${restConnection}" method="getInputStream"/>
+										<core:new var="batchIsr" className="java.io.InputStreamReader">
+											<core:arg type="java.io.InputStream" value="${batchIs}"/>
+											<core:arg type="java.lang.String" value="utf-8"/>
+										</core:new>
+										<core:new var="batchBr" className="java.io.BufferedReader">
+											<core:arg type="java.io.Reader" value="${batchIsr}"/>
+										</core:new>
+										<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										<core:while test="${nextLine != null}">
+											<core:expr value="${batchResponse.append(nextLine)}"/>
+											<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										</core:while>
+										<core:expr value="${batchBr.close()}"/>
+									</core:if>
 								</core:catch>
+								
+								<core:set var="errPos" value="${batchResponse.indexOf('_errors')}"/>
 								<core:choose>
-									<core:when test="${httpCode == 200}">
-										<core:set var="putDone" value="${true}"/>
-										<core:if test="${debug_flag != 0}">
-											<gel:log>'must start on' set to today for task: ${task.prname} (ID: ${task.PRID})</gel:log>
+									<core:when test="${httpCode != 200}">
+										<core:set var="failedTasks" value="${failedTasks + batchCount}"/>
+										<gel:log level="WARN">'must start on' was NOT set to today for ${batchCount} tasks of ${investment.code}, HTTP ${httpCode}: ${batchIds}</gel:log>
+									</core:when>
+									<core:when test="${errPos &gt;= 0}">
+										<core:set var="batchErrors" value="${batchResponse.substring(errPos)}"/>
+										<core:if test="${!batchErrors.replaceAll(' ', '').startsWith('_errors&quot;:[]')}">
+											<core:set var="partlyFailed" value="${partlyFailed + 1}"/>
+											<gel:log level="WARN">'must start on' was NOT set to today for some tasks of ${investment.code}. Batch: ${batchIds}. Answer: ${batchErrors}</gel:log>
 										</core:if>
 									</core:when>
-									<!-- httpCode 0 or empty = no answer. After 10 failed tasks Clarity is probably down, so stop waiting for retries -->
-									<core:when test="${(httpCode == null or httpCode == 0 or httpCode == 502 or httpCode == 503 or httpCode == 504) and tryNo != 3 and failedTasks &lt; 10}">
-										<gel:log level="WARN">Try ${tryNo} of 3 failed (HTTP ${httpCode}) for task ${task.prname} (ID: ${task.PRID}), trying again in 10 seconds</gel:log>
-										<core:invokeStatic className="java.lang.Thread" method="sleep">
-											<core:arg type="long" value="10000"/>
-										</core:invokeStatic>
-										<core:set var="tryNo" value="${tryNo + 1}"/>
-									</core:when>
 									<core:otherwise>
-										<core:set var="putDone" value="${true}"/>
-										<core:set var="failedTasks" value="${failedTasks + 1}"/>
-										<gel:log level="WARN">'must start on' was NOT set to today for task ${task.prname} (ID: ${task.PRID}): HTTP ${httpCode}</gel:log>
+										<core:if test="${debug_flag != 0}">
+											<gel:log>'must start on' set to today for ${batchCount} tasks (${taskNo} of ${taskTotal}): ${batchIds}</gel:log>
+										</core:if>
 									</core:otherwise>
 								</core:choose>
-							</core:while>
+								<core:set var="batchCount" value="${0}"/>
+							</core:if>
 						</core:forEach>
 						
 						
@@ -358,19 +381,30 @@
 							<gel:log>Found ${TasksToSetMustStartOn.rowCount} tasks to set 'must start on' date for investment ${investment.code}</gel:log>
 						</core:if>
 						
-						<!-- update must start on = current_date  REST API -->
+						<!-- (502) clear must start on in batches - REST API -->
+						<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks" var="restResource"/>
+						<core:set var="taskTotal" value="${TasksToSetMustStartOn.getRowCount()}"/>
+						<core:set var="taskNo" value="${0}"/>
+						<core:set var="batchCount" value="${0}"/>
 						<core:forEach trim="true" items="${TasksToSetMustStartOn.rows}" var="task">
-							<core:set value="${XOGURL}/ppm/rest/v1/${investment.link_obj_p}/${investment.id}/tasks/${task.PRID}" var="restResource"/>
+							<core:set var="taskNo" value="${taskNo + 1}"/>
+							<core:set var="batchCount" value="${batchCount + 1}"/>
+							<!-- add the task to the current batch -->
+							<core:choose>
+								<core:when test="${batchCount == 1}">
+									<core:set var="batchItems" value='{"_internalId": ${task.PRID}, "mustStartOnDate": ""}'/>
+									<core:set var="batchIds" value="ID ${task.PRID}"/>
+								</core:when>
+								<core:otherwise>
+									<core:set var="batchItems" value='${batchItems}, {"_internalId": ${task.PRID}, "mustStartOnDate": ""}'/>
+									<core:set var="batchIds" value="${batchIds}, ${task.PRID}"/>
+								</core:otherwise>
+							</core:choose>
 							
-							<core:if test="${debug_flag != 0}">
-								<gel:log>Setting 'must start on' at ${TodayDate.rows[0].today_iso}T00:00:00 for task ${task.prname} - URL: ${restResource}</gel:log>
-							</core:if>
-							
-							<!-- (502) try the update up to 3 times -->
-							<core:set var="tryNo" value="${1}"/>
-							<core:set var="putDone" value="${false}"/>
-							<core:while test="${putDone == false}">
+							<!-- send when the batch is full or this is the last task -->
+							<core:if test="${batchCount == batchSize or taskNo == taskTotal}">
 								<core:set var="httpCode" value="${0}"/>
+								<core:new var="batchResponse" className="java.lang.StringBuffer"/>
 								<core:catch var="putErr">
 									<core:new var="restUrl" className="java.net.URL">
 										<core:arg type="java.lang.String" value="${restResource}"/>
@@ -380,19 +414,10 @@
 									<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
 									<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
 									<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
-											<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
-									<core:expr value="${restConnection.setConnectTimeout(15000)}"/>
-									<core:expr value="${restConnection.setReadTimeout(60000)}"/>
+									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
 									<core:expr value="${restConnection.setDoOutput(true)}"/>
-							
-									<core:set var="restBody" encode="false">
-										<![CDATA[
-											{
-												"mustStartOnDate": ""
-											}
-										]]>
-									</core:set>
-							
+									<core:set var="restBody" value='{"d": [${batchItems}]}'/>
+									
 									<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
 									<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
 										<core:arg type="java.lang.String" value="utf-8"/>
@@ -400,29 +425,47 @@
 									<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
 									<core:expr value="${restOs.close()}"/>
 									<core:set var="httpCode" value="${restConnection.getResponseCode()}"/>
+									
+									<!-- a 200 can still list single tasks that failed under _errors, so read the answer -->
+									<core:if test="${httpCode == 200}">
+										<core:invoke var="batchIs" on="${restConnection}" method="getInputStream"/>
+										<core:new var="batchIsr" className="java.io.InputStreamReader">
+											<core:arg type="java.io.InputStream" value="${batchIs}"/>
+											<core:arg type="java.lang.String" value="utf-8"/>
+										</core:new>
+										<core:new var="batchBr" className="java.io.BufferedReader">
+											<core:arg type="java.io.Reader" value="${batchIsr}"/>
+										</core:new>
+										<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										<core:while test="${nextLine != null}">
+											<core:expr value="${batchResponse.append(nextLine)}"/>
+											<core:set var="nextLine" value="${batchBr.readLine()}"/>
+										</core:while>
+										<core:expr value="${batchBr.close()}"/>
+									</core:if>
 								</core:catch>
+								
+								<core:set var="errPos" value="${batchResponse.indexOf('_errors')}"/>
 								<core:choose>
-									<core:when test="${httpCode == 200}">
-										<core:set var="putDone" value="${true}"/>
-										<core:if test="${debug_flag != 0}">
-											<gel:log>'must start on' cleared for task: ${task.prname} (ID: ${task.PRID})</gel:log>
+									<core:when test="${httpCode != 200}">
+										<core:set var="failedTasks" value="${failedTasks + batchCount}"/>
+										<gel:log level="WARN">'must start on' was NOT cleared for ${batchCount} tasks of ${investment.code}, HTTP ${httpCode}: ${batchIds}</gel:log>
+									</core:when>
+									<core:when test="${errPos &gt;= 0}">
+										<core:set var="batchErrors" value="${batchResponse.substring(errPos)}"/>
+										<core:if test="${!batchErrors.replaceAll(' ', '').startsWith('_errors&quot;:[]')}">
+											<core:set var="partlyFailed" value="${partlyFailed + 1}"/>
+											<gel:log level="WARN">'must start on' was NOT cleared for some tasks of ${investment.code}. Batch: ${batchIds}. Answer: ${batchErrors}</gel:log>
 										</core:if>
 									</core:when>
-									<!-- httpCode 0 or empty = no answer. After 10 failed tasks Clarity is probably down, so stop waiting for retries -->
-									<core:when test="${(httpCode == null or httpCode == 0 or httpCode == 502 or httpCode == 503 or httpCode == 504) and tryNo != 3 and failedTasks &lt; 10}">
-										<gel:log level="WARN">Try ${tryNo} of 3 failed (HTTP ${httpCode}) for task ${task.prname} (ID: ${task.PRID}), trying again in 10 seconds</gel:log>
-										<core:invokeStatic className="java.lang.Thread" method="sleep">
-											<core:arg type="long" value="10000"/>
-										</core:invokeStatic>
-										<core:set var="tryNo" value="${tryNo + 1}"/>
-									</core:when>
 									<core:otherwise>
-										<core:set var="putDone" value="${true}"/>
-										<core:set var="failedTasks" value="${failedTasks + 1}"/>
-										<gel:log level="WARN">'must start on' was NOT cleared for task ${task.prname} (ID: ${task.PRID}): HTTP ${httpCode}</gel:log>
+										<core:if test="${debug_flag != 0}">
+											<gel:log>'must start on' cleared for ${batchCount} tasks (${taskNo} of ${taskTotal}): ${batchIds}</gel:log>
+										</core:if>
 									</core:otherwise>
 								</core:choose>
-							</core:while>
+								<core:set var="batchCount" value="${0}"/>
+							</core:if>
 						</core:forEach>
 						
 						<!-- STEP 3: Execute autoschedule for this investment  -->
@@ -508,8 +551,8 @@
 					</core:forEach>
 				</core:if>
 			</core:catch>
-			<core:if test="${failedTasks != 0}">
-				<gel:log level="WARN">${failedTasks} task updates failed in this run. The next run will handle these tasks again</gel:log>
+			<core:if test="${failedTasks != 0 or partlyFailed != 0}">
+				<gel:log level="WARN">'must start on' problems in this run: ${failedTasks} tasks in failed batches, ${partlyFailed} batches with single task errors. The next run selects these tasks again if they still need it</gel:log>
 			</core:if>
 			<!-- (502) an ERROR in this action stops the process before "turn On", so set flegtfs back here -->
 			<core:if test="${logicserror != null or autoscheduleFailed != 0}">

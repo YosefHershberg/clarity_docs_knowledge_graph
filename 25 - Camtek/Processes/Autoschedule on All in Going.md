@@ -87,7 +87,8 @@ Source: **prod**, process messages read 2026-12-27. Both runs in status Error (2
 - One `PUT .../tasks/{id}` for Must Start On got HTTP 502 from Clarity. The script logged it with `gel:log level="ERROR"` and carried on. Both runs then submitted the autoschedule.
 - The action then ended with `BPM-0545: An error occurred when executing custom action`, with no script exception. Inferred cause: Clarity marks an action as failed when its script logged an ERROR. Not found in Broadcom's documentation.
 - The process stopped at that action, so **turn On** never ran. `flegtfs` should therefore stay 0 until the next successful run (inferred, not checked in the database). Until then the v3 trigger does not send task edits on On Going Features to Azure DevOps.
-- Proposed fix (**not yet tested in Clarity**): `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going - fix 502.gel.xml`. Tries the PUT up to 3 times, logs a remaining single-task failure as `WARN`, and sets `flegtfs` back to 1 itself if the autoschedule request or the script fails.
+- Proposed fix (**not yet tested in Clarity**): `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going - batched.gel.xml`. Sends "must start on" in batches of 25 tasks per PUT and logs a failed batch as `WARN`. It has no retries, by Yosef's decision (2026-12-27: a 502 may mean that the server is overloaded). It also sets `flegtfs` back to 1 itself if the autoschedule request or the script fails.
+- Batch format: `PUT /ppm/rest/v1/projects/{id}/tasks` with `{"d":[{"_internalId":…,"mustStartOnDate":"…"}]}` and the header `x-api-force-patch: true`. [[BC Autoschedule on All Projects]] sends the same request in dev, with one task per call; more than one task per call is not confirmed in Clarity.
 - Prod runs daily at 00:00 local (the 2026-10-08 run shows 01:00), 14 to 24 minutes in December. The job definition itself was not opened.
 
 ## Source
