@@ -30,6 +30,9 @@ Camtek **Active** process · object **none** · scheduled job `0 9 * * *` (≈ 0
 
 > Sets odf_ca_inv.flegtfs = 0 by SQL UPDATE for every non-template investment with type_in='3' (On Going Feature).
 
+> [!info] The main script changed on 2026-12-27, in prod and dev
+> The *gel* section below describes the dev export of 2026-11-24. See [[#Current version (since 2026-12-27)]] for what runs now.
+
 ## Trigger
 No auto-start. Started by its scheduled job.
 
@@ -74,9 +77,23 @@ Waits 30 seconds (Thread.sleep 30000), then sets odf_ca_inv.flegtfs = 1 by SQL U
   - The 30 second sleep is a timing guess, not a wait for the autoschedule to finish; TFS triggers can resume while jobs are still running.
   - Flag is set to 1 for all type_in='3' rows, including any not touched by this run.
 
-## Prod compared with dev
-Prod main script (action *gel*), paste-ready: `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going.gel.xml` (as pasted 2026-12-27, no key values). The other two scripts are the same as dev.
-Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The process settings were not checked.
+## Current version (since 2026-12-27)
+Source: **told by Yosef**, 2026-12-27 (uploaded to both environments; not read back from Clarity). Only the main script (action *gel*) changed. *turn off* and *turn On* are as before.
+
+| Main script | prod | dev |
+|---|---|---|
+| Must Start On PUTs (STEP 1 and 2.5) | Clarity API key from `ODF_CA_API_TOKEN` (`active = 1`, `api_id = 'clarity_p'`; key in `p_key`, `x-api-ppm-client` value in `client`) | Clarity API key, hard-coded |
+| Autoschedule POST (`/niku/odata/...`) | internal `admin` session | internal `admin` session |
+| Azure DevOps date updates | yes, key from `ODF_CA_API_TOKEN` (`api_id = 'tfs'`) | **none**: Yosef does not want dev to call Azure |
+| Script file | `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going.gel.xml` | `25 - Camtek/GEL Scripts/Autoschedule on All in Going - clarity token (dev test).gel.xml` |
+
+- The dev file in git still has the Azure block, switched off with `sendToAzure` = 0, and placeholders instead of keys. The version made for dev has the block removed.
+- Never commit the dev script with a real key in it.
+- Previous prod script: `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going (until 2026-12-27).gel.xml`.
+- A failed PUT is still logged as `ERROR`, so one 502 can still stop the process before **turn On** (see [[#Known failure: one 502 leaves the TFS flag off]]).
+
+## Prod compared with dev (before 2026-12-27)
+Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The process settings were not checked. The differences below other than authentication still apply.
 - **turn off** and **turn On**: same code, including the 30 s sleep.
 - **gel**: one functional difference. Prod reads the Azure DevOps key from the custom object table `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used); dev has the key hard-coded. The script does not check that a row was found.
 - The dev comment "in prod change to odf_ca_project" was **not** applied: prod also joins `odf_ca_inv` for `type_in`.
@@ -88,14 +105,14 @@ Source: **prod**, process messages read 2026-12-27. Both runs in status Error (2
 - One `PUT .../tasks/{id}` for Must Start On got HTTP 502 from Clarity. The script logged it with `gel:log level="ERROR"` and carried on. Both runs then submitted the autoschedule.
 - The action then ended with `BPM-0545: An error occurred when executing custom action`, with no script exception. Inferred cause: Clarity marks an action as failed when its script logged an ERROR. Not found in Broadcom's documentation.
 - The process stopped at that action, so **turn On** never ran. `flegtfs` should therefore stay 0 until the next successful run (inferred, not checked in the database). Until then the v3 trigger does not send task edits on On Going Features to Azure DevOps.
-- Version Yosef chose on 2026-12-27 (**not yet tested in Clarity**): `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going - clarity token.gel.xml`. The prod script with one change: the Must Start On PUTs use the Clarity key from `ODF_CA_API_TOKEN` (`api_id = 'clarity_p'`) instead of the admin session. It still logs a failed PUT as `ERROR`, so a 502 can still stop the process before **turn On**. Dev copy: `25 - Camtek/GEL Scripts/Autoschedule on All in Going - clarity token (dev test).gel.xml`.
+- The version in use since 2026-12-27 changes only the login of the PUTs, so it does not prevent this failure. Logging the failed PUT as `WARN` instead of `ERROR` was suggested to Yosef and is not in it.
 - Batching, **set aside by Yosef** on 2026-12-27: `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going - batched.gel.xml`. Sends "must start on" in batches of 25 tasks per PUT and logs a failed batch as `WARN`. It has no retries, by Yosef's decision (2026-12-27: a 502 may mean that the server is overloaded). It also sets `flegtfs` back to 1 itself if the autoschedule request or the script fails.
 - Dev copy for testing it: `25 - Camtek/GEL Scripts/Autoschedule on All in Going - batched (dev test).gel.xml`. The Azure token is a placeholder to fill in inside Clarity only, and `sendToAzure` is 0, so the test does not write to the live Azure project.
 - Batch format: `PUT /ppm/rest/v1/projects/{id}/tasks` with `{"d":[{"_internalId":…,"mustStartOnDate":"…"}]}` and the header `x-api-force-patch: true`. [[BC Autoschedule on All Projects]] sends the same request in dev, with one task per call; more than one task per call is not confirmed in Clarity.
 - Prod runs daily at 00:00 local (the 2026-10-08 run shows 01:00), 14 to 24 minutes in December. The job definition itself was not opened.
 
 ## Source
-Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Autoschedule on All in Going.gel.xml` — 3 script(s).
+Dev export of 2026-11-24, before the change of 2026-12-27. Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Autoschedule on All in Going.gel.xml` — 3 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.
 
 Related: [[Trigger Map]] · [[Attribute Trigger Index]] · [[GEL Script Index]] · [[_MOC Camtek]]

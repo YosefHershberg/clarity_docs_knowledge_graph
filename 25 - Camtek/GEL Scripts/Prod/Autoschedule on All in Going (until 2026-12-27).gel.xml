@@ -1,5 +1,3 @@
-<!-- LAST CHANGED: 27/12/2026 - the task updates (REST API) use the Clarity API token from ODF_CA_API_TOKEN (api_id = 'clarity_p') instead of the admin session
-                                    the autoschedule POST still uses the admin session. nothing else changed -->
 <!-- LAST CHANGED: 02/12/2025-->
 <!-- Project on ALL in Going -->
 <!-- on investments active = 1 is_template = 0 pct_complete < 100 : 
@@ -53,18 +51,6 @@
 					]]>
 				</sql:query>
 				<core:set var="JWT_TOKEN" value="${TokenInfo.rows[0].JWT_TOKEN}"/>
-				
-				<!-- GET Clarity REST API Token -->
-				<sql:query dataSource="${connect}" escapeText="false" var="ClarityTokenInfo">
-					<![CDATA[
-						SELECT id,'Bearer ' || p_key  CLARITY_TOKEN ,client API_CLIENT
-						FROM ODF_CA_API_TOKEN ocat
-						WHERE  ocat.active = 1 
-						and ocat.api_id = 'clarity_p'
-					]]>
-				</sql:query>
-				<core:set var="CLARITY_TOKEN" value="${ClarityTokenInfo.rows[0].CLARITY_TOKEN}"/>
-				<core:set var="API_CLIENT" value="${ClarityTokenInfo.rows[0].API_CLIENT}"/>
 		
 				<!-- get investments active non-templates and  % complete < 100 -->
 				<sql:query dataSource="${connect}" escapeText="false" var="ActiveInvestments">
@@ -172,8 +158,8 @@
 								<core:arg type="java.lang.String" value="${restResource}"/>
 							</core:new>
 							<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
-							<core:expr value="${restConnection.setRequestProperty('Authorization', CLARITY_TOKEN)}"/>
-							<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', API_CLIENT)}"/>
+							<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+							<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
 							<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
 							<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
 									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
@@ -358,8 +344,8 @@
 								<core:arg type="java.lang.String" value="${restResource}"/>
 							</core:new>
 							<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
-							<core:expr value="${restConnection.setRequestProperty('Authorization', CLARITY_TOKEN)}"/>
-							<core:expr value="${restConnection.setRequestProperty('x-api-ppm-client', API_CLIENT)}"/>
+							<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+							<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
 							<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
 							<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
 									<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
