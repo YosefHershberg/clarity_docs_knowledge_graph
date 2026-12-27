@@ -19,7 +19,7 @@ writes_events: ["task.ass_res_feature", "task.ass_res_filter"]
 writes_sql: []
 creates_tasks: false
 gel_file: "25 - Camtek/GEL Scripts/Update Assigned Resources by Camtek Investment Type.gel.xml"
-source: dev cppm10245-dev, exported 2026-11-24
+source: dev cppm10245-dev, exported 2026-11-24, scripts updated 2026-12-27
 audience: dev
 domain: client
 ---
@@ -59,7 +59,7 @@ Same login and loop as gel but over investments of odf_object_code 'project' and
   - The session is never logged out.
 
 ## Prod
-- **Script**: both prod scripts match the dev export (compared by reading, not with a diff tool). Source: **prod** scripts pasted by Yosef, 2026-12-27. The comment "in prod change to odf_ca_project" was not acted on; prod also joins `odf_ca_inv`.
+- **Script**: both prod scripts matched the dev export of 2026-11-24 (compared by reading, not with a diff tool). Dev has had the 404 fix since 2026-12-27; prod does not have it yet. Source: **prod** scripts pasted by Yosef, 2026-12-27. The comment "in prod change to odf_ca_project" was not acted on; prod also joins `odf_ca_inv`.
 - **Authentication**: the internal `admin` session for all Clarity calls, same in dev and prod.
 
 ### Known error: `Error : 404` in gel2
@@ -75,6 +75,25 @@ The deletes match step 9 of [[Move Gant to On Going]] (see [[On Going Feature Pr
 - `PRLOCK` does not prevent it: the script checks the lock only once, when it selects the investments, and no lock check covers the delete.
 - Pass 2 logs any non-200 as `ERROR`, which leaves the step in error (BPM-0545). Pass 1 logs the same failure as `Warning`.
 - The log does not show the URL or task id, so the task has to be worked out from the audit trail.
+
+### Fix (in dev since 2026-12-27, not in prod)
+In pass 2 of `gel` (one place) and `gel2` (two places), a non-200 answer now checks whether the task is still in `prtask` for that investment:
+- 404 and the task is gone: logs `WARN` "Task … was deleted before the update - skipped", and the process goes on.
+- Anything else: logs `ERROR` with the response code, task id and investment id, and the step still fails.
+
+Also changed: the pass 1 warning shows the task and investment id, and the login message no longer writes the session ID to the log. The race itself is not removed; it no longer fails the run.
+
+The same scripts work in prod, because both environments use the admin session. Saving a script sets the process to On Hold / Re-validation Required, so run *Validate All and Activate* after pasting both.
+
+Tested in **dev** on 2026-12-27, in the copy `test_404_fix_assig_res` (left On Hold, can be deleted):
+
+| Case | Run | Result |
+|---|---|---|
+| Task id that does not exist, all three places | 7965805 | real 404, `WARN`, Completed |
+| Existing task, wrong URL (gel2, list branch) | 7965806 | `ERROR` 404 with task id, step failed (BPM-0545) |
+| Scheduled run of the real process with the fix | 7966847 | Completed, "no need update" |
+
+Not tested: a real delete during the run, and a successful PUT after the change (that code was not touched).
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Update Assigned Resources by Camtek Investment Type.gel.xml` — 2 script(s).

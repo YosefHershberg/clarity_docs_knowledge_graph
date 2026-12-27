@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<process name="Update Assigned Resources by Camtek Investment Type" code="upd_assig_res_CMM" version_id="5116131" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24">
+<process name="Update Assigned Resources by Camtek Investment Type" code="upd_assig_res_CMM" version_id="5116131" mode="Active" primary_object="" status="Validated" creator="PPM Proceed" source="dev cppm10245-dev, extracted 2026-11-24; both scripts updated 2026-12-27 (404 fix)">
   <start option="" event="" singleton="false">
     <condition></condition>
     <raw>Start Options There is no primary object selected, or the primary object is not event-enabled. This will be an On Demand process.</raw>
@@ -39,7 +39,7 @@
 				<core:set value="${secId.getPWD()}" var="xog_password"/>
 				<core:set value="${secId.getSessionId()}" var="sessionID"/>
 				<core:if test="${debug_flag != 0}">
-					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login}"/>
 				</core:if>
 				
                                 <core:while test="${counter &lt; 15}">
@@ -188,7 +188,7 @@
 									</core:if>
 								</core:when>
 								<core:otherwise>
-									<gel:log level="Warning">Error : ${restConnection.getResponseCode()}</gel:log>
+									<gel:log level="Warning">Error : ${restConnection.getResponseCode()} on task ${task.PRID} (investment ${investment.id})</gel:log>
 								</core:otherwise>
 							</core:choose>
 							<core:if test="${restOs != null}">
@@ -296,7 +296,24 @@
 										</core:if>
 									</core:when>
 									<core:otherwise>
-										<gel:log level="ERROR">Error : ${restConnection.getResponseCode()}</gel:log>
+										<core:set var="respCode" value="${restConnection.getResponseCode()}"/>
+										<!-- 404: the task may have been deleted after it was selected (e.g. by Move Gant to On Going) -->
+										<sql:query dataSource="${connect}" escapeText="false" var="TaskStillExists">
+											<![CDATA[
+												SELECT t.prid
+												FROM prtask t
+												WHERE t.prid = ${task.PRID}
+												and t.prprojectid = ${investment.id}
+											]]]]><![CDATA[>
+										</sql:query>
+										<core:choose>
+											<core:when test="${respCode == 404 and TaskStillExists.getRowCount() == 0}">
+												<gel:log level="WARN">Task ${task.PRID} (investment ${investment.id}) was deleted before the update - skipped</gel:log>
+											</core:when>
+											<core:otherwise>
+												<gel:log level="ERROR">Error : ${respCode} on task ${task.PRID} (investment ${investment.id})</gel:log>
+											</core:otherwise>
+										</core:choose>
 									</core:otherwise>
 								</core:choose>
 								<core:if test="${restOs != null}">
@@ -348,7 +365,7 @@
 				<core:set value="${secId.getPWD()}" var="xog_password"/>
 				<core:set value="${secId.getSessionId()}" var="sessionID"/>
 				<core:if test="${debug_flag != 0}">
-					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+					<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login}"/>
 				</core:if>
 				
                <core:while test="${counter &lt; 15}">
@@ -517,7 +534,7 @@
 									</core:if>
 								</core:when>
 								<core:otherwise>
-									<gel:log level="Warning">Error : ${restConnection.getResponseCode()}</gel:log>
+									<gel:log level="Warning">Error : ${restConnection.getResponseCode()} on task ${task.PRID} (investment ${investment.id})</gel:log>
 								</core:otherwise>
 							</core:choose>
 							<core:if test="${restOs != null}">
@@ -615,7 +632,24 @@
 										</core:if>
 									</core:when>
 									<core:otherwise>
-										<gel:log level="ERROR">Error : ${restConnection.getResponseCode()}</gel:log>
+										<core:set var="respCode" value="${restConnection.getResponseCode()}"/>
+										<!-- 404: the task may have been deleted after it was selected (e.g. by Move Gant to On Going) -->
+										<sql:query dataSource="${connect}" escapeText="false" var="TaskStillExists">
+											<![CDATA[
+												SELECT t.prid
+												FROM prtask t
+												WHERE t.prid = ${task.PRID}
+												and t.prprojectid = ${investment.id}
+											]]]]><![CDATA[>
+										</sql:query>
+										<core:choose>
+											<core:when test="${respCode == 404 and TaskStillExists.getRowCount() == 0}">
+												<gel:log level="WARN">Task ${task.PRID} (investment ${investment.id}) was deleted before the update - skipped</gel:log>
+											</core:when>
+											<core:otherwise>
+												<gel:log level="ERROR">Error : ${respCode} on task ${task.PRID} (investment ${investment.id})</gel:log>
+											</core:otherwise>
+										</core:choose>
 									</core:otherwise>
 								</core:choose>
 								<core:if test="${restOs != null}">
@@ -675,7 +709,24 @@
 										</core:if>
 									</core:when>
 									<core:otherwise>
-										<gel:log level="ERROR">Error : ${restConnection.getResponseCode()}</gel:log>
+										<core:set var="respCode" value="${restConnection.getResponseCode()}"/>
+										<!-- 404: the task may have been deleted after it was selected (e.g. by Move Gant to On Going) -->
+										<sql:query dataSource="${connect}" escapeText="false" var="TaskStillExists">
+											<![CDATA[
+												SELECT t.prid
+												FROM prtask t
+												WHERE t.prid = ${task.PRID}
+												and t.prprojectid = ${investment.id}
+											]]]]><![CDATA[>
+										</sql:query>
+										<core:choose>
+											<core:when test="${respCode == 404 and TaskStillExists.getRowCount() == 0}">
+												<gel:log level="WARN">Task ${task.PRID} (investment ${investment.id}) was deleted before the update - skipped</gel:log>
+											</core:when>
+											<core:otherwise>
+												<gel:log level="ERROR">Error : ${respCode} on task ${task.PRID} (investment ${investment.id})</gel:log>
+											</core:otherwise>
+										</core:choose>
 									</core:otherwise>
 								</core:choose>
 								<core:if test="${restOs != null}">
