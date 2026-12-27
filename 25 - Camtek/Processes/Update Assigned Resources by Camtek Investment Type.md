@@ -45,7 +45,6 @@ Logs in, then waits up to 15 one-second polls until some unlocked investment of 
 - **Issues (agent-reported, verify in the XML):**
   - counter is never initialised before the while loop, so the wait loop depends on undefined-variable behaviour.
   - The 2.5-minute window matches a 2-minute cron cadence, so consecutive runs overlap and a late run can miss or double-process changes.
-  - Pass 1 left-joins through r.is_active is null in some paths, so a task with no assignments yields an empty-string element in the array.
 
 ### gel2 (custom script)
 Same login and loop as gel but over investments of odf_object_code 'project' and 'cmn_team_inv', with no type_in filter in the selection. Pass 1 takes all leaf tasks updated in the window (no audit filter), left-joins assignments and keeps null resources, and PUTs p_ass_res_filter. Pass 2 takes summary tasks whose child tasks changed in the window (projects with type_in 1 are excluded) and PUTs p_ass_res_filter from active resources of incomplete children, or an empty list when there are none.
@@ -58,6 +57,24 @@ Same login and loop as gel but over investments of odf_object_code 'project' and
   - Pass 1 keeps null resources (r.is_active is null), so tasks without assignments send empty-string entries in the array.
   - gel and gel2 both run in the same START step on the same 2-minute cadence and write different attributes (p_ass_res_feature vs p_ass_res_filter) on overlapping tasks.
   - The session is never logged out.
+
+## Prod
+- **Script**: both prod scripts match the dev export (compared by reading, not with a diff tool). Source: **prod** scripts pasted by Yosef, 2026-12-27. The comment "in prod change to odf_ca_project" was not acted on; prod also joins `odf_ca_inv`.
+- **Authentication**: the internal `admin` session for all Clarity calls, same in dev and prod.
+
+### Known error: `Error : 404` in gel2
+Source: **prod**, run 7908127 (2026-11-03 08:32) and the audit trail of feature CL00003426.
+
+It is a race with the process that moves a feature's Gantt to On Going, not a wrong URL or a login problem:
+1. The feature went from Backlog to Active at 08:32. The hammock (summary task) was created and its tasks were nested under it in the same minute.
+2. gel2 picked up the feature. Its three leaf-task PUTs logged no error, and pass 2 then found the hammock.
+3. By the time pass 2 read the children, it got no rows, so it built the empty-list PUT. The hammock and its tasks were deleted from the feature in the same minute, so the PUT returned 404.
+
+The deletes match step 9 of [[Move Gant to On Going]] (see [[On Going Feature Project]]). The audit shows only the admin user, so the process name is inferred from the matching steps and time.
+
+- `PRLOCK` does not prevent it: the script checks the lock only once, when it selects the investments, and no lock check covers the delete.
+- Pass 2 logs any non-200 as `ERROR`, which leaves the step in error (BPM-0545). Pass 1 logs the same failure as `Warning`.
+- The log does not show the URL or task id, so the task has to be worked out from the audit trail.
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Update Assigned Resources by Camtek Investment Type.gel.xml` — 2 script(s).
