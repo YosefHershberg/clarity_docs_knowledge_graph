@@ -74,6 +74,13 @@ Waits 30 seconds (Thread.sleep 30000), then sets odf_ca_inv.flegtfs = 1 by SQL U
   - The 30 second sleep is a timing guess, not a wait for the autoschedule to finish; TFS triggers can resume while jobs are still running.
   - Flag is set to 1 for all type_in='3' rows, including any not touched by this run.
 
+## Prod compared with dev
+Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The prod job schedule and process settings were not checked.
+- **turn off** and **turn On**: same code, including the 30 s sleep.
+- **gel**: one functional difference. Prod reads the Azure DevOps key from the custom object table `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used); dev has the key hard-coded. The script does not check that a row was found.
+- The dev comment "in prod change to odf_ca_project" was **not** applied: prod also joins `odf_ca_inv` for `type_in`.
+- The order (Azure dates sent before the autoschedule), the single catch around the whole loop and the missing overdue-task step are the same in prod.
+
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Autoschedule on All in Going.gel.xml` — 3 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.
