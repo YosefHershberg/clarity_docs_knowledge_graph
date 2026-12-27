@@ -83,10 +83,10 @@ Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with th
 - The order (Azure dates sent before the autoschedule), the single catch around the whole loop and the missing overdue-task step are the same in prod.
 
 ## Known failure: one 502 leaves the TFS flag off
-Source: **prod**, process messages read 2026-12-27. Both runs in status Error (2026-10-08 and 2026-12-24) show the same pattern.
+Source: **prod**, process messages read 2026-12-27. Both runs in status Error (2026-10-08, instance 7850703, and 2026-12-24, instance 8014967) show the same pattern. The runs of 2026-12-25, 26 and 27 completed.
 - One `PUT .../tasks/{id}` for Must Start On got HTTP 502 from Clarity. The script logged it with `gel:log level="ERROR"` and carried on. In the October run it went on to submit the autoschedule.
 - The action then ended with `BPM-0545: An error occurred when executing custom action`, with no script exception. Inferred cause: Clarity marks an action as failed when its script logged an ERROR. Not found in Broadcom's documentation.
-- The process stopped at that action, so **turn On** never ran and `flegtfs` stays 0 until the next successful run. Until then the v3 trigger does not send task edits on On Going Features to Azure DevOps.
+- The process stopped at that action, so **turn On** never ran. `flegtfs` should therefore stay 0 until the next successful run (inferred, not checked in the database). Until then the v3 trigger does not send task edits on On Going Features to Azure DevOps.
 - Fix: retry the PUT on 502/503/504 and log a remaining single-task failure as `warn`; make sure `flegtfs` is always set back to 1.
 - Prod runs daily at 00:00 local (the 2026-10-08 run shows 01:00), 14 to 24 minutes in December. The job definition itself was not opened.
 
