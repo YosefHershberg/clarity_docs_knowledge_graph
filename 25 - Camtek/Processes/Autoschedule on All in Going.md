@@ -75,6 +75,7 @@ Waits 30 seconds (Thread.sleep 30000), then sets odf_ca_inv.flegtfs = 1 by SQL U
   - Flag is set to 1 for all type_in='3' rows, including any not touched by this run.
 
 ## Prod compared with dev
+Prod scripts, paste-ready: `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going/` (`1 turn off`, `2 main script` = action *gel*, `3 turn on`; as pasted 2026-12-27, no key values).
 Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The prod job schedule and process settings were not checked.
 - **turn off** and **turn On**: same code, including the 30 s sleep.
 - **gel**: one functional difference. Prod reads the Azure DevOps key from the custom object table `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used); dev has the key hard-coded. The script does not check that a row was found.
