@@ -76,11 +76,19 @@ Waits 30 seconds (Thread.sleep 30000), then sets odf_ca_inv.flegtfs = 1 by SQL U
 
 ## Prod compared with dev
 Prod main script (action *gel*), paste-ready: `25 - Camtek/GEL Scripts/Prod/Autoschedule on All in Going.gel.xml` (as pasted 2026-12-27, no key values). The other two scripts are the same as dev.
-Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The prod job schedule and process settings were not checked.
+Source: **prod** scripts pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The process settings were not checked.
 - **turn off** and **turn On**: same code, including the 30 s sleep.
 - **gel**: one functional difference. Prod reads the Azure DevOps key from the custom object table `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used); dev has the key hard-coded. The script does not check that a row was found.
 - The dev comment "in prod change to odf_ca_project" was **not** applied: prod also joins `odf_ca_inv` for `type_in`.
 - The order (Azure dates sent before the autoschedule), the single catch around the whole loop and the missing overdue-task step are the same in prod.
+
+## Known failure: one 502 leaves the TFS flag off
+Source: **prod**, process messages read 2026-12-27. Both runs in status Error (2026-10-08 and 2026-12-24) show the same pattern.
+- One `PUT .../tasks/{id}` for Must Start On got HTTP 502 from Clarity. The script logged it with `gel:log level="ERROR"` and carried on. In the October run it went on to submit the autoschedule.
+- The action then ended with `BPM-0545: An error occurred when executing custom action`, with no script exception. Inferred cause: Clarity marks an action as failed when its script logged an ERROR. Not found in Broadcom's documentation.
+- The process stopped at that action, so **turn On** never ran and `flegtfs` stays 0 until the next successful run. Until then the v3 trigger does not send task edits on On Going Features to Azure DevOps.
+- Fix: retry the PUT on 502/503/504 and log a remaining single-task failure as `warn`; make sure `flegtfs` is always set back to 1.
+- Prod runs daily at 00:00 local (the 2026-10-08 run shows 01:00), 14 to 24 minutes in December. The job definition itself was not opened.
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Autoschedule on All in Going.gel.xml` — 3 script(s).
