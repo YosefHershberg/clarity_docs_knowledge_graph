@@ -9,7 +9,7 @@ aliases:
 canonical: true
 client: masha
 source: told by Yosef
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -18,18 +18,33 @@ domain: client
 
 GEL script for "התנעת תהליך העלאה לטסט 1 מתוך 4", written on 2026-12-24 at Yosef's request. The logic and the points still open are in [[Masha Test Round Start Plan]].
 
-Status: tested outside Clarity only, with a mock REST server, an in-memory database and stand-ins for the `gel:` tags. Not yet run in Clarity.
+Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true`, see [Test results](#Test%20results). Real sending is not tested, because `email_from` is still empty and that system has no working mail server.
 
 ## Setup
 
 1. Administration > Data Administration > Processes > New. Name "העברה לטסט", ID `test_round_start`.
 2. Objects: primary object **טפסים - מש"א** (`forms_masha`), "Available for On-demand Start" = **Yes**.
 3. Start Options: **On-demand**.
-4. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
+4. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start directly to Finish, with no step in between (told by Yosef, 2026-12-28).
 5. On the action's page, set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. Leave `false` elsewhere.
 6. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run stops without changing anything.
 7. Validate, then set the mode to Active.
-8. In the form's blueprint: Actions > Edit > Add Process, choose the process, and publish. Give the users the `Process - Start` right on it.
+8. In the form's blueprint: Actions > Edit > Add Process, choose the process, and publish. Give the users the `Process - Start` right on it. In app.proceed-ppm.com this is done on the default blueprint "טפסים מש"א - חדש", so the button shows on every form that uses it.
+
+## Test results
+
+Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FRM00000014`, "P1 TEST Start Round A&B", created from the template, with one signer added twice. Started from the button on the form, as PPM Administrator.
+
+| Case | Result |
+|---|---|
+| Status 1, one repeated signer, one last signer | Completed. The older repeated row was deleted, status became 2, 4 emails were logged as "NOT sent", none for the last signer |
+| Started again in status 2 | Refused, nothing changed: "The round can start only from status 1" |
+| Status 1, nobody marked as last signer | Refused, nothing changed: "Exactly one signer must be marked ... but 0 are marked" |
+| Last signer marked again | Completed. Earlier refused runs do not block a new start |
+
+- **A refusal is not visible on the form.** The button shows "started successfully" whenever the process starts. The reason appears only in Classic: Administration > Processes > Initiated > Messages.
+- **A refused run stays in Error** at the Start step in that list, because the script writes an ERROR message. It can be cancelled there.
+- Not tested in Clarity: a signer without an address, two last signers, a failing REST call, and a user without administrator rights.
 
 ## Script
 

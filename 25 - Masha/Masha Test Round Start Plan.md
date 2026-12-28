@@ -17,15 +17,15 @@ domain: client
 
 # Masha Test Round Start Plan
 
-Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". The script is written, but not yet run in Clarity: [[Masha Test Round Start Script]]. Based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Items marked *proposed* are ours and wait for Yosef.
+Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". The process is built and tested in app.proceed-ppm.com with `DEBUG_FLAG` = `true` (2026-12-28). Script, setup and test results: [[Masha Test Round Start Script]]. Based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Items marked *proposed* are ours and wait for Yosef.
 
 ## Trigger
 
 - An **on-demand** process with `forms_masha` as its primary object, "Available for On-demand Start" = Yes (told by Yosef).
-- Name (*proposed*): "העברה לטסט", the button name in the spec, on the assumption that the button shows the process name. ID (*proposed*): `test_round_start`.
-- To show the button in the modern UI, add the process under **Actions** in the form's blueprint and publish it. The process must be Active first. Users need the `Process - Start` right on it. On 2026-12-24 no action button was visible on `FRM00000010`.
+- Name (*proposed*): "העברה לטסט", the button name in the spec. The button shows this name (verified 2026-12-28). ID (*proposed*): `test_round_start`.
+- To show the button in the modern UI, add the process under **Actions** in the form's blueprint and publish it. The process must be Active first. Users need the `Process - Start` right on it. Done on 2026-12-28 on the blueprint "טפסים מש"א - חדש".
 
-Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.com/external/article/401210/mux-how-to-trigger-a-manual-process.html), for 16.3.x. It does not name the object types it covers, so check it on this form.
+Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.com/external/article/401210/mux-how-to-trigger-a-manual-process.html), for 16.3.x. It also works on this custom object.
 
 ## Settings
 
@@ -59,11 +59,11 @@ Reading is SQL. Changes go through REST with the session pattern in [[Calling RE
 
 ## To verify in Clarity
 
-- The REST delete of a `signatures` row and the status update. Neither has been run on this form yet.
+- Done 2026-12-28: the REST delete of a `signatures` row and the status update both work.
 - That the email arrives right-to-left with a working link. The body is HTML in a CDATA block, which [community answers](https://community.broadcom.com/communities/community-home/digestviewer/viewthread?MID=721387) say `gel:email` supports since 13.2. Dev has no mail server, so the first real send has to be tested elsewhere.
 
 ## Test in dev
 
-Use `FRM00000011` (status 1, six signers, one last signer) with `DEBUG_FLAG` = `true`. Expected: status becomes 2, five emails appear in the process messages, none for the last signer. Then run it again: it must refuse, because the status is no longer 1.
+Done on `FRM00000014`, see the results in [[Masha Test Round Start Script]]. To repeat it, set that form's status back to פתיחה and press the button. Do not use a real form, because the script deletes repeated signer rows.
 
 See also: [[Masha Signature Rounds]], [[Masha Forms Open Questions]], [[Masha Database Columns]].
