@@ -24,7 +24,7 @@ Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-28).
 
 ## Setup
 
-1. Administration > Data Administration > Processes > New. Name "Close Test Upload", ID `close_test_upload`. Description: "Closes the test upload when the form is marked as moved to test, and emails all signers."
+1. Administration > Data Administration > Processes > New. Name "Move to Test - Email Signers" (chosen by Yosef, 2026-12-28), ID `close_test_upload`. Description: "Closes the test upload when the form is marked as moved to test, and emails all signers."
 2. Primary object: **טפסים - מש"א** (`forms_masha`). Event Enabled is on (seen in Studio, 2026-12-24).
 3. **Auto-start**, Start Event **Update**, condition "הועבר לטסט" (`move_treat_test`) = 1 and its [Previous Value] = 0. Turn on "Do not start a new process if one is already running".
 4. **Start Step** > Actions > New > Custom Script, holding the script below. The Start Step's post-condition goes straight to **Finish**, with no steps in between (Yosef, 2026-12-28).

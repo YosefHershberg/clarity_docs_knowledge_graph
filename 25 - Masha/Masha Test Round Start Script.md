@@ -22,7 +22,7 @@ Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DE
 
 ## Setup
 
-1. Administration > Data Administration > Processes > New. Name "Test Round - Start", ID `test_round_start`. Description: "Starts the test signature round: removes repeated signers and emails all signers except the last signer."
+1. Administration > Data Administration > Processes > New. Name "Start Test Signature Round", ID `test_round_start`. Description: "Starts the test signature round: removes repeated signers and emails all signers except the last signer."
 2. Objects: primary object **טפסים - מש"א** (`forms_masha`), "Available for On-demand Start" = **Yes**.
 3. Start Options: **On-demand**.
 4. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start directly to Finish, with no step in between (told by Yosef, 2026-12-28).

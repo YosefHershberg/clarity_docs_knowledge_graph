@@ -27,7 +27,7 @@ The active process is `test_round_notify_handler`, since 2026-12-28. It replaced
 ## Setup
 
 1. **Event Enabled** must be on for the object `signatures`. It is on (told by Yosef, 2026-12-24; seen in Studio, 2026-12-28).
-2. Administration > Data Administration > Processes > New. Name "Test Round - Notify Handler", ID `test_round_notify_handler`. Description: "When all signers have approved and a handler is chosen, emails the handler and updates the form status."
+2. Administration > Data Administration > Processes > New. Name "Email Handler to Move to Test", ID `test_round_notify_handler`. Description: "When all signers have approved and a handler is chosen, emails the handler and updates the form status."
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition `signatures.approved_test == 1 && signatures.test_implem != null` (told by Yosef, 2026-12-28: either field can start it, once the other is filled in), with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
 5. In the **Start step**, add one System Action > Custom Script, synchronous, holding the script below, then connect Start > Finish. No other steps (told by Yosef, 2026-12-28).

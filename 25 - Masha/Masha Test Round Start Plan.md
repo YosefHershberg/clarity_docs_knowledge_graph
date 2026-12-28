@@ -22,7 +22,7 @@ Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". The process i
 ## Trigger
 
 - An **on-demand** process with `forms_masha` as its primary object, "Available for On-demand Start" = Yes (told by Yosef).
-- Process name: "Test Round - Start" (Yosef asked for English names, 2026-12-28). ID: `test_round_start`. The button is named separately, in the blueprint's action: "העברה לטסט", as in the spec. Renaming the process did not change the button (verified 2026-12-28).
+- Process name: "Start Test Signature Round" (Yosef asked for short English names that explain what the process does, 2026-12-28). ID: `test_round_start`. The button is named separately, in the blueprint's action: "העברה לטסט", as in the spec. Renaming the process did not change the button (verified 2026-12-28).
 - To show the button in the modern UI, add the process under **Actions** in the form's blueprint and publish it. The process must be Active first. Users need the `Process - Start` right on it. Done on 2026-12-28 on the blueprint "טפסים מש"א - חדש".
 
 Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.com/external/article/401210/mux-how-to-trigger-a-manual-process.html), for 16.3.x. It also works on this custom object.
