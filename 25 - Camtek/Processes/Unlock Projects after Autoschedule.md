@@ -47,11 +47,23 @@ Waits 240 seconds, then reads prlock rows for SRM_PROJECTS with prname 'prImport
 - **Hard-coded:** resource ids 1 and 5073401; prname 'prImportExport'; email recipients hillelc@proceed.co.il;YaaraD@proceed.co.il;AmitS@proceed.co.il; sender camtek@proceed.co.il; sleep 240000 ms
 - **Issues (agent-reported, verify in the XML):**
   - Security: the clearLocks request carries a fixed session uuid and a token-style parameter with a literal value; this is a hardcoded credential-like pattern and should be removed or moved to configuration.
-  - The loop references ${PRTABLENAME} and ${PRNAME} and one_proj.NAME/PRNAME, which the query does not define (it returns prtablename, prname and lowercase columns); the values are empty or the script errors.
+  - ~~The loop's ${one_proj.NAME}/PRNAME values are empty or error.~~ Wrong: the prod log of 2026-12-28 shows them filled in (row columns are not case-sensitive).
   - The row-count check for the empty-list branch sits inside the email body, so it never runs.
   - Depends on an undocumented UI action (security.clearLocks) and on the CSS and HTML of a Hebrew email (charset windows-1255).
   - Fixed 240 s wait is a timing assumption about autoschedule completion.
   - Session id is logged at INFO level (debug_flag defaults to 1).
+
+## Known failure: the 00:30 run ends in BPM-0704
+Source: **prod**, process messages read 2026-12-28. The prod script Yosef pasted that day matches the dev export (compared by reading; the export hides the session uuid).
+
+- Runs of 2026-12-25, 27 and 28 at 00:30 failed (instances 8016741, 8019917, 8020771), all with `JellyTagException ... <core:new> null`, caused by a `NullPointerException` in `InputStreamReader`. All other runs from 2026-12-24 to 28 completed.
+- Same course each time: project `CL00001708` (*On Going Feature*, id 5183026) is found locked at 00:34, the `security.clearLocks` POST is sent, and the script fails at 00:49. So the request got no usable answer for 15 minutes.
+- Why it shows as a null pointer: the script then calls `getErrorStream()`, which returns null, and passes it to `InputStreamReader`. Reproduced outside Clarity with Apache Jelly 1.0.1, both with a dropped connection and with an empty 504 reply. Which of the two happens in prod is not known, because Jelly hides the exception.
+- Likely reason for the hang (**inferred**, not proven): the autoschedule of the same project is still running. [[Autoschedule on All in Going]] only submits it (`SubmitAutoscheduleJobFast` returns at once, and the run does not appear in the job log). That process ended at about 00:14 until 2026-12-21 and at 00:23 to 00:25 from 2026-12-25, so the autoschedule now starts about 10 minutes later. The 2026-12-26 run had the same timing and succeeded.
+- After the failed run of 2026-12-28, the 02:15 run found no locked projects.
+- HTTP 200 returns an HTML page, not JSON, and does not prove that the lock was removed.
+
+Fix, **proposed 2026-12-28, not yet installed**: `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule - fixed.gel.xml`. It limits the wait to 2 minutes, logs a failed request as `WARN` and goes on, lists projects that are still locked at the end, and no longer logs the session ID. Also suggested: move the 00:30 run to about 01:15.
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule.gel.xml` — 1 script(s).
