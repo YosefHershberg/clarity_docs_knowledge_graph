@@ -5,6 +5,7 @@ tags:
   - process
   - dev
 aliases:
+  - test_round_notify_handler
   - test_round_handler
   - פניה לגורם המטפל
 canonical: true
@@ -21,12 +22,14 @@ Process 3 of 4 in the test signature round ("פניה לגורם המטפל"): w
 
 Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true`. No real email has been sent yet, and `email_from` is still empty.
 
+The active process is `test_round_notify_handler`, since 2026-12-28. The first one, `test_round_handler`, is On Hold and renamed "Test Round - Notify Handler (old)". Never have both Active. Clarity locks a process's start options and steps once it has runs, even On Hold, so the start condition Yosef asked for was set on a copy (Properties > Save As). The same will apply when `email_from` is filled in. The comment at the top of the script still names the old ID and condition.
+
 ## Setup
 
 1. **Event Enabled** must be on for the object `signatures`. It is on (told by Yosef, 2026-12-24; seen in Studio, 2026-12-28).
-2. Administration > Data Administration > Processes > New. Name "Test Round - Notify Handler", ID `test_round_handler`. Description: "When all signers have approved and a handler is chosen, emails the handler and updates the form status."
+2. Administration > Data Administration > Processes > New. Name "Test Round - Notify Handler", ID `test_round_notify_handler`. Description: "When all signers have approved and a handler is chosen, emails the handler and updates the form status."
 3. Objects: primary object **חתימות** (`signatures`).
-4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1, with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
+4. Start Options: **Auto-start**, Start Event **Update**, condition `signatures.approved_test == 1 && signatures.test_implem != null` (told by Yosef, 2026-12-28: either field can start it, once the other is filled in), with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
 5. In the **Start step**, add one System Action > Custom Script, synchronous, holding the script below, then connect Start > Finish. No other steps (told by Yosef, 2026-12-28).
 6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`. Clarity left the value blank instead of showing the script's default `false` (seen 2026-12-28), so type the value in every environment. How a blank value behaves was not tested.
 7. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run logs an error and changes nothing.
@@ -34,16 +37,31 @@ Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DE
 
 ## Behaviour
 
-- Every saved change to an approved row starts the process. The script decides whether there is something to do, so most runs end with "Nothing to do".
+- Every saved change to a row that is approved and has a גורם מטפל starts the process. The script decides whether there is something to do, and otherwise ends with "Nothing to do".
 - Exactly one last signer is required (told by Yosef). Otherwise an error is logged and nothing changes.
-- If the last signer signs before the others, the process waits and continues on the final approval (told by Yosef, 2026-12-24). The spec doesn't check the other signers here.
+- If the last signer signs before the others, the process should wait and continue on the final approval (told by Yosef, 2026-12-24). **With the current start condition it does not continue**: the final approval is on a row without a גורם מטפל, so nothing starts and the form stays in status 2 until the last signer's row is saved again. The old condition, `signatures.approved_test == 1`, covers this case and both triggers. The spec doesn't check the other signers here.
 - Status 9 is set by this process (told by Yosef). The form's `test_implem` gets the handler from the signature row, because the spec says the form's field reflects it.
 - A handler replaced at status 9 is emailed too (our proposal, not confirmed by Yosef).
-- If the email fails, or the handler has no address, the form is not updated. If the update fails after the email was sent, the next save on an approved row sends it again.
+- If the email fails, or the handler has no address, the form is not updated. If the update fails after the email was sent, the next save on the last signer's row sends it again.
 - `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value blocks it, and the form is still updated. In both modes the full content of the email is written to the process messages.
 - The email text is test email 3 in [[Masha Signature Emails]].
 
 ## Tests in Clarity
+
+### Current process, `test_round_notify_handler`
+
+Run on 2026-12-28 on form FRM00000012.
+
+| Case | Result |
+| --- | --- |
+| Approved, גורם מטפל cleared | Not started |
+| Approval first, גורם מטפל second | Email logged, status 9, handler on the form |
+| גורם מטפל filled in, approval unticked | Not started |
+| גורם מטפל first, approval second | Email logged, status 9 on the form |
+| Last signer done, another signer missing | Nothing to do |
+| That other signer then approves | **Not started, the form stays in status 2** |
+
+### First process, `test_round_handler` (condition: approval only)
 
 Run on 2026-12-28 in app.proceed-ppm.com, on form FRM00000012 ("P3 TEST Notify Handler") with its five signers, through the UI. Results were read from the process messages and the form.
 
