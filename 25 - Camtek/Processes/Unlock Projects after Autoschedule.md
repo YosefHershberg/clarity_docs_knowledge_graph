@@ -77,7 +77,9 @@ Source: **prod**, process messages read 2026-12-28. The prod script Yosef pasted
 - After the failed run of 2026-12-28, the 02:15 run found no locked projects.
 - HTTP 200 returns an HTML page, not JSON, and does not prove that the lock was removed.
 
-Fix, **proposed 2026-12-28, not yet installed**: `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule - fixed.gel.xml`. It limits the wait to 2 minutes, logs a failed request as `WARN` and goes on, lists projects that are still locked at the end, and no longer logs the session ID. It does not remove the overlap with the autoschedule. For that, the suggestion is to move the 00:30 run to about 01:15 (on 28 December the dates were written at 00:51).
+**Decision (Yosef, 2026-12-28): the script is not being changed for now**, and the drafted fix was deleted (it is in git history, commit 8d1d5a6). It limited the wait for `clearLocks` to 2 minutes, logged a failed request as `WARN` and went on, and listed projects still locked at the end.
+
+Still open: moving the 00:30 run to 01:30, so that it starts after the autoschedule has finished (on 28 December the dates were written at 00:51). Suggested, not decided.
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule.gel.xml` — 1 script(s).
