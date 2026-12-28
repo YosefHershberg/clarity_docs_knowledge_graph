@@ -28,7 +28,7 @@ Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-28).
 2. Primary object: **טפסים - מש"א** (`forms_masha`). Event Enabled is on (seen in Studio, 2026-12-24).
 3. **Auto-start**, Start Event **Update**, condition "הועבר לטסט" (`move_treat_test`) = 1 and its [Previous Value] = 0. Turn on "Do not start a new process if one is already running".
 4. **Start Step** > Actions > New > Custom Script, holding the script below. The Start Step's post-condition goes straight to **Finish**, with no steps in between (Yosef, 2026-12-28).
-5. Set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. The default is `false`.
+5. Set the Custom Script Parameter `DEBUG_FLAG` to `1` in dev. The default is `0`, which sends emails.
 6. Validation tab > Validate All and Activate.
 
 ## Behaviour
@@ -37,12 +37,12 @@ Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-28).
 - Order: change rows, then the form's status and date, then the emails. The spec lists the email first, but its text says the status has already changed.
 - If a change row or the form update fails, the form is not closed, nothing is emailed and the box is unticked, so the handler can tick it again. Rows already ticked are skipped on the next run.
 - Emails go to every signer once, including the last signer, so the number of last signers is not checked here. Text: test email 4 in [[Masha Signature Emails]].
-- `email_from` is empty until the sender is known (Q13 in [[Masha Forms Open Questions]]). With `DEBUG_FLAG` = `false` and no sender, the form is closed but no email is sent, and an `ERROR` is logged.
+- `email_from` is empty until the sender is known (Q13 in [[Masha Forms Open Questions]]). With `DEBUG_FLAG` = `0` and no sender, the form is closed but no email is sent, and an `ERROR` is logged.
 - Not touched, because the spec does not list them: `move_qa_by` on the form, `move_qa_date` and `move_qa_by` on `change_data_base`, and the fourth tab "העתקת תוכן טבלאות" (`custMoveTabless`).
 
 ## Test in dev
 
-2026-12-28, on test form FRM00000013 "בדיקה תהליך 4 - סגירת טיפול העלאה לטסט", created from the template, with 5 signers and 6 change rows (1 database change, 4 other changes, 1 file). `DEBUG_FLAG` = `true`.
+2026-12-28, on test form FRM00000013 "בדיקה תהליך 4 - סגירת טיפול העלאה לטסט", created from the template, with 5 signers and 6 change rows (1 database change, 4 other changes, 1 file). `DEBUG_FLAG` = `true` (the value for debug at that time, now `1`).
 
 | Action on the form | Result |
 | --- | --- |
@@ -52,13 +52,13 @@ Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-28).
 | Untick the box | Process did not start |
 | Tick the box again | Started again, `rows ticked: 0` because the rows were already ticked, `problems: 0` |
 
-After the script was changed to use the boolean `isDebug` (2026-12-28), the box was unticked and ticked again on FRM00000014: the run completed and the emails were logged as `Email NOT sent (DEBUG_FLAG = true)`.
+After the script was changed to use the boolean `isDebug` (2026-12-28), the box was unticked and ticked again on FRM00000014: the run completed and the emails were logged as `Email NOT sent (DEBUG_FLAG = true)`. After the change to `1` / `0` the same day, it was run again on that form with `DEBUG_FLAG` = `1`: completed, 5 emails logged as `Email NOT sent (DEBUG_FLAG = 1)`, problems: 0.
 
 The form was in status "פתיחה" at the first tick, so closing from any status is confirmed too.
 
 Not tested in Clarity:
 
-- Sending the emails (`DEBUG_FLAG` = `false`), including that `gel:email` sends the body as HTML. This needs a mail server and `email_from`.
+- Sending the emails (`DEBUG_FLAG` = `0`), including that `gel:email` sends the body as HTML. This needs a mail server and `email_from`.
 - The failure paths (a REST call fails, the box is unticked). They passed only outside Clarity, with a mock REST server.
 
 ## Script
@@ -88,17 +88,17 @@ Not tested in Clarity:
             xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary"
             xmlns:sql="jelly:sql">
 
-  <!-- Custom Script Parameter. Emails are sent only when it is false.
-       Set it to true in an environment without a mail server: everything else still runs.
+  <!-- Custom Script Parameter. Emails are sent only when it is 0.
+       Set it to 1 in an environment without a mail server: everything else still runs.
        In both cases the full content of every email is written to the process messages -->
-  <gel:parameter var="DEBUG_FLAG" default="false"/>
+  <gel:parameter var="DEBUG_FLAG" default="0"/>
   <!-- Clarity passes parameters as text, so turn it into a real boolean here. The rest of the script uses only isDebug.
-       Only the word false turns debug off. A blank or misspelled value counts as true, so no email goes out by mistake -->
+       1 = debug, 0 = send emails. Only 0 turns debug off: a blank or any other value also keeps emails off -->
   <core:set var="debugText">${DEBUG_FLAG}</core:set>
-  <core:set var="isDebug" value="${debugText.trim().toLowerCase() != 'false'}"/>
+  <core:set var="isDebug" value="${debugText.trim() != '0'}"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
-       email_from : TODO sender address of the emails. Must be filled in before DEBUG_FLAG is set to false
+       email_from : TODO sender address of the emails. Must be filled in before DEBUG_FLAG is set to 0
        base_url   : address users open in the browser, used in the link to the form
        rest_url   : REST address as seen from the Clarity server itself
        api_user   : Clarity user that the REST calls run as -->
@@ -318,7 +318,7 @@ Not tested in Clarity:
             <gel:log level="WARN">No email to ${row.user_name}: the user has no email address</gel:log>
           </core:when>
           <core:when test="${!sendEmails}">
-            <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${isDebug}). To: ${row.user_name}, ${emailTo} | ${mailLog}</gel:log>
+            <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${debugText}). To: ${row.user_name}, ${emailTo} | ${mailLog}</gel:log>
           </core:when>
           <core:otherwise>
             <!-- One failed email does not stop the others -->

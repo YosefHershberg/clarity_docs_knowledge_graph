@@ -17,7 +17,7 @@ domain: client
 
 # Masha Test Round Start Plan
 
-Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". The process is built and tested in app.proceed-ppm.com with `DEBUG_FLAG` = `true` (2026-12-28). Script, setup and test results: [[Masha Test Round Start Script]]. Based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Items marked *proposed* are ours and wait for Yosef.
+Plan for "התנעת תהליך העלאה לטסט 1 מתוך 4". The process is built and tested in app.proceed-ppm.com with debug on (2026-12-28; `DEBUG_FLAG` was `true` then, now `1`). Script, setup and test results: [[Masha Test Round Start Script]]. Based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Items marked *proposed* are ours and wait for Yosef.
 
 ## Trigger
 
@@ -31,9 +31,9 @@ Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.co
 
 | Setting | Kind | Value |
 |---|---|---|
-| `DEBUG_FLAG` | Custom Script Parameter | `false` by default. `true` in dev |
+| `DEBUG_FLAG` | Custom Script Parameter | `1` = debug, `0` = send emails (told by Yosef, 2026-12-28). `0` by default, `1` in dev |
 | `base_url`, `rest_url`, `api_user` | Fixed in the script, as in [[Masha New Form Process Script]] | same values |
-| `email_from` | Fixed in the script | not known yet (Q13). While empty, the script refuses to run with `DEBUG_FLAG` = `false` |
+| `email_from` | Fixed in the script | not known yet (Q13). While empty, the script refuses to run with `DEBUG_FLAG` = `0` |
 
 ## What the script does
 
@@ -47,7 +47,7 @@ Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.co
 5. **Email** each remaining signer except the last one, one message per person, with test email 1 from [[Masha Signature Emails]]. A signer without an address is skipped with a warning. One failed message does not stop the others.
 6. **Write a summary** to the process messages: rows removed, emails sent, skipped and failed.
 
-With `DEBUG_FLAG` = `true`, steps 1 to 4 run as usual and step 5 sends nothing. In both modes each recipient, subject and body is written to the process messages, so the content can be checked. Any value other than `false` also blocks sending.
+With `DEBUG_FLAG` = `1`, steps 1 to 4 run as usual and step 5 sends nothing. In both modes each recipient, subject and body is written to the process messages, so the content can be checked. Any value other than `0` also blocks sending.
 
 Reading is SQL. Changes go through REST with the session pattern in [[Calling REST from GEL]]: a delete on `custSignaturess`, and an update of `p_status_form_masha` on `custFormsMashas`.
 

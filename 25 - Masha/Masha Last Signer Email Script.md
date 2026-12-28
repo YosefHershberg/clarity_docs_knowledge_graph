@@ -21,7 +21,7 @@ Process 2 of 4 in the test signature round ("פניה לחותם האחרון"):
 
 The active process is `test_round_email_last_signer`, since 2026-12-28. It replaced `test_round_last_signer`, which is On Hold. Clarity locks a process's start options and step settings once it has runs, so the start condition Yosef asked for was set on a copy (Properties > Save As). The script itself can still be edited in place, so filling in `mail_from` needs no copy: save the script, then Validation > Validate All and Activate, and check `DEBUG_FLAG` (see [[Masha Signature Emails]]).
 
-Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true` (see Test results). Real sending is not tested. The sender address (`mail_from`) is not known yet and must be filled in before `DEBUG_FLAG` is `false`.
+Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with debug on (`DEBUG_FLAG` was `true` in the tests, now `1`; see Test results). Real sending is not tested. The sender address (`mail_from`) is not known yet and must be filled in before `DEBUG_FLAG` is `0`.
 
 ## Setup
 
@@ -30,13 +30,13 @@ Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEB
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1 and "אישור העברה לטסט" [Previous Value] = 0 and "החותם האחרון" != 1. As an expression: `signatures.approved_test == 1 && signatures.approved_test__oldValue == 0 && signatures.last_sign != 1`. Leave "Do not start a new process if one is already running" off.
 5. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start straight to Finish, with no steps between (told by Yosef, 2026-12-28).
-6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`. The box is empty when the action is first created.
+6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `1`. The box is empty when the action is first created.
 7. Validate, then set the mode to Active.
 
 ## Behaviour
 
 - The form's status is checked in the script, because the documentation does not say that a start condition can read the parent object.
-- `DEBUG_FLAG` is `false` by default (told by Yosef). Clarity passes parameters as text, so the script turns it into a real boolean, `isDebug`, and uses only that (asked by Yosef, 2026-12-28). Only the word `false` sends the email; a blank or misspelled value blocks it. In both modes its full content is written to the process messages.
+- `DEBUG_FLAG` is `1` (debug) or `0` (send emails), `0` by default (told by Yosef, 2026-12-28). Clarity passes parameters as text, so the script turns it into a real boolean, `isDebug`, and uses only that (asked by Yosef, 2026-12-28). Only `0` sends the email; a blank or any other value blocks it. In both modes its full content is written to the process messages.
 - Exactly one last signer is required (told by Yosef). Otherwise an error is logged and nothing is sent.
 - The last signer's own approval does not start the process (told by Yosef, 2026-12-28), so they do not get the email again after signing. If the last signer is the only signer on the form, no email is sent at all.
 - The email text is from "משא תיאור פיתרון 2" (spec), with "על מנת השלים" corrected to "על מנת להשלים".
@@ -47,7 +47,7 @@ Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEB
 
 ### Current process, 2026-12-28
 
-Run on the test form FRM00000016 ("P2 TEST 2 - start condition"), in status 2, `DEBUG_FLAG` = `true`:
+Run on the test form FRM00000016 ("P2 TEST 2 - start condition"), in status 2, `DEBUG_FLAG` = `true` (the value for debug at that time, now `1`):
 
 | Case | Result |
 | --- | --- |
@@ -58,7 +58,7 @@ Run on the test form FRM00000016 ("P2 TEST 2 - start condition"), in status 2, `
 
 ### First process, before the start condition changed
 
-Run in app.proceed-ppm.com on 2026-12-28, on the test form FRM00000015 ("P2 TEST - last signer & email"), `DEBUG_FLAG` = `true`. Event Enabled was already on for `signatures`.
+Run in app.proceed-ppm.com on 2026-12-28, on the test form FRM00000015 ("P2 TEST - last signer & email"), `DEBUG_FLAG` = `true` (now `1`). Event Enabled was already on for `signatures`.
 
 The test form was deleted on 2026-12-28 at Yosef's request. Clarity first refused with "BPM-0200: The object being deleted is associated with an unfinished process instance": the two runs in error had to be cancelled first (Administration > Processes > Initiated > Cancel Process). A form whose signatures have a failed run cannot be deleted until that is done.
 
@@ -95,17 +95,17 @@ Not tested in Clarity: real sending, a last signer with no email address, an emp
             xmlns:sql="jelly:sql">
 
   <!-- Custom Script Parameter, shown on the action's page in the process.
-       false : send the email
-       true  : do not send (use this in dev)
+       0 : send the email
+       1 : do not send (use this in dev)
        In both cases the full content of the email is written to the process messages -->
-  <gel:parameter var="DEBUG_FLAG" default="false"/>
+  <gel:parameter var="DEBUG_FLAG" default="0"/>
   <!-- Clarity passes parameters as text, so turn it into a real boolean here. The rest of the script uses only isDebug.
-       Only the word false turns debug off. A blank or misspelled value counts as true, so no email goes out by mistake -->
+       1 = debug, 0 = send emails. Only 0 turns debug off: a blank or any other value also keeps emails off -->
   <core:set var="debugText">${DEBUG_FLAG}</core:set>
-  <core:set var="isDebug" value="${debugText.trim().toLowerCase() != 'false'}"/>
+  <core:set var="isDebug" value="${debugText.trim() != '0'}"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
-       mail_from : TODO sender address of the email. Must be filled in before DEBUG_FLAG is false
+       mail_from : TODO sender address of the email. Must be filled in before DEBUG_FLAG is 0
        mail_from_name : sender name that the recipient sees
        base_url  : address users open in the browser, used in the link to the form -->
   <core:set var="mail_from" value=""/>
@@ -200,10 +200,10 @@ Not tested in Clarity: real sending, a last signer with no email address, an emp
       <!-- The same email as one line, for the process messages -->
       <core:set var="mailLog" value="To: ${mailTo} | Subject: ${mailSubject} | Body: שלום / ${line1} / ${line2} / ${line3} ${formUrl} / תודה, והמשך יום נעים"/>
 
-      <!-- D. Send, or only log. The email goes out only when DEBUG_FLAG is exactly false -->
+      <!-- D. Send, or only log. The email goes out only when DEBUG_FLAG is exactly 0 -->
       <core:choose>
         <core:when test="${isDebug}">
-          <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${isDebug}). ${mailLog}</gel:log>
+          <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${debugText}). ${mailLog}</gel:log>
         </core:when>
         <core:when test="${empty(mail_from)}">
           <gel:log level="ERROR">No email sent for form ${formCode}. Fill in mail_from at the top of the script</gel:log>

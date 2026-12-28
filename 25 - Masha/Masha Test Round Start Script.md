@@ -18,7 +18,7 @@ domain: client
 
 GEL script for "התנעת תהליך העלאה לטסט 1 מתוך 4", written on 2026-12-24 at Yosef's request. The logic and the points still open are in [[Masha Test Round Start Plan]].
 
-Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true`, see [Test results](#Test%20results). Real sending is not tested, because `email_from` is still empty and that system has no working mail server.
+Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with debug on (`DEBUG_FLAG` was `true` in the tests, now `1`), see [Test results](#Test%20results). Real sending is not tested, because `email_from` is still empty and that system has no working mail server.
 
 ## Setup
 
@@ -26,8 +26,8 @@ Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DE
 2. Objects: primary object **טפסים - מש"א** (`forms_masha`), "Available for On-demand Start" = **Yes**.
 3. Start Options: **On-demand**.
 4. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start directly to Finish, with no step in between (told by Yosef, 2026-12-28).
-5. On the action's page, set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. Leave `false` elsewhere.
-6. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run stops without changing anything.
+5. On the action's page, set the Custom Script Parameter `DEBUG_FLAG` to `1` in dev and `0` where emails should be sent.
+6. Before running with `DEBUG_FLAG` = `0`, fill in `email_from` at the top of the script. While it is empty, such a run stops without changing anything.
 7. Validate, then set the mode to Active.
 8. In the form's blueprint: Actions > Edit > Add Process, choose the process, name the action "העברה לטסט", and publish. The button shows the name of the action, not of the process. Give the users the `Process - Start` right on it. In app.proceed-ppm.com this is done on the default blueprint "טפסים מש"א - חדש", so the button shows on every form that uses it.
 
@@ -66,16 +66,16 @@ Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FR
             xmlns:sql="jelly:sql">
 
   <!-- Custom Script Parameter, shown on the action's page in the process.
-       false : emails are sent
-       true  : no emails are sent. Use this in dev
+       0 : emails are sent
+       1 : no emails are sent. Use this in dev
        In both cases the full content of every email is written to the process messages -->
-  <gel:parameter var="DEBUG_FLAG" default="false"/>
+  <gel:parameter var="DEBUG_FLAG" default="0"/>
   <!-- Clarity passes parameters as text, so turn it into a real boolean here. The rest of the script uses only isDebug.
-       Only the word false turns debug off. A blank or misspelled value counts as true, so no email goes out by mistake -->
+       1 = debug, 0 = send emails. Only 0 turns debug off: a blank or any other value also keeps emails off -->
   <core:set var="debugText">${DEBUG_FLAG}</core:set>
-  <core:set var="isDebug" value="${debugText.trim().toLowerCase() != 'false'}"/>
+  <core:set var="isDebug" value="${debugText.trim() != '0'}"/>
 
-  <!-- >>> TO FILL IN: the address the emails are sent from. While it is empty, the script refuses to run with DEBUG_FLAG = false <<< -->
+  <!-- >>> TO FILL IN: the address the emails are sent from. While it is empty, the script refuses to run with DEBUG_FLAG = 0 <<< -->
   <core:set var="email_from" value=""/>
 
   <!-- Other settings: fixed values, edit them here when moving to another environment
@@ -311,7 +311,7 @@ Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FR
             </core:when>
             <core:when test="${isDebug}">
               <core:set var="skippedCount" value="${skippedCount + 1}"/>
-              <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${isDebug}). To: ${address} | ${mailLog}</gel:log>
+              <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${debugText}). To: ${address} | ${mailLog}</gel:log>
             </core:when>
             <core:otherwise>
               <core:catch var="mailError">

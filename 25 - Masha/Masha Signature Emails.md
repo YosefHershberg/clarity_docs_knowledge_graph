@@ -34,9 +34,9 @@ The sender address is not in the spec (Q13 in [[Masha Forms Open Questions]]).
 
 ## Sending rule
 
-Told by Yosef, 2026-12-24: every script has a Custom Script Parameter `DEBUG_FLAG`, `false` by default. Emails are sent only when it is `false`. Yosef sets it to `true` in the dev environment, which has no working mail server. The full content of every email (recipient, subject, body with the link) is written to the process messages in both modes, as `Email sent` or `Email NOT sent` (told by Yosef, 2026-12-28).
+Told by Yosef, 2026-12-24: every script has a Custom Script Parameter `DEBUG_FLAG`. Since 2026-12-28 its value is `1` or `0` (told by Yosef): `1` = debug, emails are only logged; `0` = emails are sent. The default is `0`. It is `1` in the dev environment, which has no working mail server. The full content of every email (recipient, subject, body with the link) is written to the process messages in both modes, as `Email sent` or `Email NOT sent` (told by Yosef, 2026-12-28).
 
-`DEBUG_FLAG` is used as a boolean (told by Yosef, 2026-12-28). Clarity's Custom Script Parameters are plain text boxes with no boolean type (seen in app.proceed-ppm.com), so each script converts the text once, at the top, into the boolean `isDebug` and uses only that. Only the word `false` turns debug off; capitals and spaces around it are ignored. A blank or misspelled value counts as `true`, so no email is sent by mistake.
+`DEBUG_FLAG` is used as a boolean (told by Yosef, 2026-12-28). Clarity's Custom Script Parameters are plain text boxes with no boolean type (seen in app.proceed-ppm.com), so each script converts the text once, at the top, into the boolean `isDebug` and uses only that. Only `0` turns debug off; spaces around it are ignored. A blank or any other value, including the earlier `true` and `false`, counts as debug, so no email is sent by mistake.
 
 Changing a script in Clarity (seen 2026-12-28): the script and its parameters can be edited even when the process already has runs. Saving puts the process On Hold with "Re-validation Required", and Validation > Validate All and Activate turns it on again. The parameter values are kept.
 
