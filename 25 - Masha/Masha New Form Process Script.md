@@ -20,6 +20,8 @@ Yosef asked on 2026-12-23 for a new process that creates a form from a task, lin
 
 Status: tested outside Clarity only, with a mock REST server and an in-memory database. Not yet run in Clarity.
 
+In app.proceed-ppm.com, seen 2026-12-28: this script runs in the process named "Create_form_per_task", ID `Create_form_per_task_id` (Active), not under the suggested ID. The older process is "יצירת טופס ממשימה", ID `Create_form_per_task` (On Hold). The names are easy to mix up: the active one is the one whose ID ends in `_id`.
+
 ## Setup
 
 1. Administration > Data Administration > Processes > New. Name "Create Form from Task" (Yosef wants an English name), ID `create_form_from_task`.

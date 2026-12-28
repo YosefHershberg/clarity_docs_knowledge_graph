@@ -19,7 +19,7 @@ domain: client
 
 Process 2 of 4 in the test signature round ("פניה לחותם האחרון"): when all the other signers have approved, email the last signer to sign and choose the handler. Yosef asked for the script on 2026-12-24. The round is described in [[Masha Signature Rounds]].
 
-The active process is `test_round_email_last_signer`, since 2026-12-28. It replaced `test_round_last_signer`, which is On Hold. Clarity locks a process's start options and step settings once it has runs, so the start condition Yosef asked for was set on a copy (Properties > Save As). The script itself can still be edited in place, so filling in `mail_from` needs no copy: save the script, then Validation > Validate All and Activate, and check `DEBUG_FLAG` (see [[Masha Signature Emails]]).
+The active process is `test_round_email_last_signer`, since 2026-12-28. It replaced `test_round_last_signer`, which was deleted with its runs the same day (Yosef). Clarity locks a process's start options and step settings once it has runs, so the start condition Yosef asked for was set on a copy (Properties > Save As). The script itself can still be edited in place, so filling in `mail_from` needs no copy: save the script, then Validation > Validate All and Activate, and check `DEBUG_FLAG` (see [[Masha Signature Emails]]).
 
 Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with debug on (`DEBUG_FLAG` was `true` in the tests, now `1`; see Test results). Real sending is not tested. The sender address (`mail_from`) is not known yet and must be filled in before `DEBUG_FLAG` is `0`.
 
