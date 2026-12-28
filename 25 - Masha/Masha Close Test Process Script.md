@@ -11,7 +11,7 @@ aliases:
 canonical: true
 client: masha
 source: spec
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -20,16 +20,16 @@ domain: client
 
 Plan and script for "סגירת טיפול העלאה לטסט תהליך 4 מתוך 4", based on the **spec** (version 2) and Yosef's answers of 2026-12-24. Yosef asked for the script on 2026-12-24.
 
-Status: tested outside Clarity only, with a mock REST server and an in-memory database. Not yet run in Clarity.
+Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-28). Results are under [[#Test in dev]]. Real sending of the emails is not tested, because dev has no working mail server.
 
 ## Setup
 
-1. Administration > Data Administration > Processes > New. Proposed name "Close Test Upload", ID `close_test_upload`.
+1. Administration > Data Administration > Processes > New. Name "Close Test Upload", ID `close_test_upload`.
 2. Primary object: **טפסים - מש"א** (`forms_masha`). Event Enabled is on (seen in Studio, 2026-12-24).
 3. **Auto-start**, Start Event **Update**, condition "הועבר לטסט" (`move_treat_test`) = 1 and its [Previous Value] = 0. Turn on "Do not start a new process if one is already running".
-4. One step between Start and Finish, with one System Action > Custom Script holding the script below.
+4. **Start Step** > Actions > New > Custom Script, holding the script below. The Start Step's post-condition goes straight to **Finish**, with no steps in between (Yosef, 2026-12-28).
 5. Set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. The default is `false`.
-6. Validate, then set the mode to Active.
+6. Validation tab > Validate All and Activate.
 
 ## Behaviour
 
@@ -40,10 +40,24 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 - `email_from` is empty until the sender is known (Q13 in [[Masha Forms Open Questions]]). With `DEBUG_FLAG` = `false` and no sender, the form is closed but no email is sent, and an `ERROR` is logged.
 - Not touched, because the spec does not list them: `move_qa_by` on the form, `move_qa_date` and `move_qa_by` on `change_data_base`, and the fourth tab "העתקת תוכן טבלאות" (`custMoveTabless`).
 
-## To verify in Clarity
+## Test in dev
 
-- The REST update of a change row and of the form. Neither has been run yet.
-- That `gel:email` sends the body as HTML. This needs a mail server.
+2026-12-28, on test form FRM00000013 "בדיקה תהליך 4 - סגירת טיפול העלאה לטסט", created from the template, with 5 signers and 6 change rows (1 database change, 4 other changes, 1 file). `DEBUG_FLAG` = `true`.
+
+| Action on the form | Result |
+| --- | --- |
+| Change "דחיפות", box not ticked | Process did not start |
+| Tick "הועבר לטסט" | Started and completed within a minute. Status became "הועבר לטסט", "תאריך העלאה לטסט" became today, all 6 rows were ticked, 5 emails were logged in full, `problems: 0` |
+| Change "דחיפות" while the box is ticked | Process did not start |
+| Untick the box | Process did not start |
+| Tick the box again | Started again, `rows ticked: 0` because the rows were already ticked, `problems: 0` |
+
+The form was in status "פתיחה" at the first tick, so closing from any status is confirmed too.
+
+Not tested in Clarity:
+
+- Sending the emails (`DEBUG_FLAG` = `false`), including that `gel:email` sends the body as HTML. This needs a mail server and `email_from`.
+- The failure paths (a REST call fails, the box is unticked). They passed only outside Clarity, with a mock REST server.
 
 ## Script
 
