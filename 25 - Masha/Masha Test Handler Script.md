@@ -40,7 +40,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 - Status 9 is set by this process (told by Yosef). The form's `test_implem` gets the handler from the signature row, because the spec says the form's field reflects it.
 - A handler replaced at status 9 is emailed too (our proposal, not confirmed by Yosef).
 - If the email fails, or the handler has no address, the form is not updated. If the update fails after the email was sent, the next save on an approved row sends it again.
-- `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value writes it to the process messages, and the form is still updated.
+- `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value blocks it, and the form is still updated. In both modes the full content of the email is written to the process messages.
 - The email text is test email 3 in [[Masha Signature Emails]].
 
 ## Not verified
@@ -71,7 +71,8 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
             xmlns:sql="jelly:sql">
 
   <!-- Custom Script Parameter, shown on the action page in Clarity.
-       false : emails are sent. Any other value: emails are only written to the process messages -->
+       false : the email is sent. Any other value: it is not sent.
+       In both cases the full content of the email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
@@ -202,6 +203,9 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
     <!-- The body is HTML, so these three characters in the form name must be encoded. The & must be first -->
     <core:set var="safeName" value="${formName.replaceAll('&amp;', '&amp;amp;').replaceAll('&lt;', '&amp;lt;').replaceAll('&gt;', '&amp;gt;')}"/>
 
+    <!-- The same email as one line, for the process messages -->
+    <core:set var="mailLog" value="To: ${handlerName}, ${handlerEmail} | Subject: ${mailSubject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט. / הטיפול בהעלאת הטופס לטסט הועבר לאחריותך. / לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה &quot;הועבר לטסט&quot; / ניתן לבצע פעולה זו בלינק הבא: ${formUrl} / תודה, והמשך יום נעים"/>
+
     <core:choose>
       <core:when test="${DEBUG_FLAG == 'false'}">
         <core:catch var="mailError">
@@ -213,18 +217,18 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 <div>ניתן לבצע פעולה זו בלינק הבא:&#160;<a href="${formUrl}">${formUrl}</a></div>
 <div>תודה, והמשך יום נעים</div>
 </div>]]></gel:email>
-          <gel:log level="INFO">Email sent to handler ${handlerName}</gel:log>
+          <gel:log level="INFO">Email sent. ${mailLog}</gel:log>
         </core:catch>
         <core:if test="${mailError != null}">
           <core:set var="problem" value="The email to handler ${handlerName} failed, so the form was not updated. ${mailError}"/>
         </core:if>
       </core:when>
       <core:otherwise>
-        <!-- Dev: nothing is sent. The same text is written to the process messages -->
+        <!-- Dev: nothing is sent, only logged -->
         <core:if test="${empty(handlerEmail)}">
           <gel:log level="WARN">Handler ${handlerName} has no email address</gel:log>
         </core:if>
-        <gel:log level="INFO">DEBUG_FLAG = ${DEBUG_FLAG}, email not sent. To: ${handlerName}, ${handlerEmail}. Subject: ${mailSubject}. Body: שלום. לידיעתך, טופס ${formName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט. הטיפול בהעלאת הטופס לטסט הועבר לאחריותך. לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה "הועבר לטסט". ניתן לבצע פעולה זו בלינק הבא: ${formUrl} תודה, והמשך יום נעים</gel:log>
+        <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). ${mailLog}</gel:log>
       </core:otherwise>
     </core:choose>
 

@@ -33,7 +33,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags and an in-mem
 ## Behaviour
 
 - The form's status is checked in the script, because the documentation does not say that a start condition can read the parent object.
-- `DEBUG_FLAG` is `false` by default (told by Yosef). The email is sent only when the value is exactly `false`; any other value writes it to the process messages.
+- `DEBUG_FLAG` is `false` by default (told by Yosef). The email is sent only when the value is exactly `false`; any other value blocks it. In both modes its full content is written to the process messages.
 - Exactly one last signer is required (told by Yosef). Otherwise an error is logged and nothing is sent.
 - It follows the spec exactly (told by Yosef): the last signer's own tick can send the email again while the form is in status 2. If the last signer is the only signer, nothing is sent before their own tick.
 - The email text is from "משא תיאור פיתרון 2" (spec), with "על מנת השלים" corrected to "על מנת להשלים".
@@ -61,7 +61,8 @@ Status: tested outside Clarity only, with a mock of Clarity's tags and an in-mem
 
   <!-- Custom Script Parameter, shown on the action's page in the process.
        false : send the email
-       true  : do not send, write the email to the process messages (use this in dev) -->
+       true  : do not send (use this in dev)
+       In both cases the full content of the email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
@@ -157,10 +158,13 @@ Status: tested outside Clarity only, with a mock of Clarity's tags and an in-mem
       <core:set var="line2" value="על מנת להשלים את העלאת הטופס, נדרשת חתימתך בטופס והזנת הגורם המטפל להעלאה לטסט."/>
       <core:set var="line3" value="ניתן לבצע פעולות אלו בלינק הבא:"/>
 
+      <!-- The same email as one line, for the process messages -->
+      <core:set var="mailLog" value="To: ${mailTo} | Subject: ${mailSubject} | Body: שלום / ${line1} / ${line2} / ${line3} ${formUrl} / תודה, והמשך יום נעים"/>
+
       <!-- D. Send, or only log. The email goes out only when DEBUG_FLAG is exactly false -->
       <core:choose>
         <core:when test="${!DEBUG_FLAG.toString().trim().equalsIgnoreCase('false')}">
-          <gel:log level="INFO">DEBUG_FLAG is ${DEBUG_FLAG}, so the email was not sent. To: ${mailTo} | Subject: ${mailSubject} | Body: שלום ${line1} ${line2} ${line3} ${formUrl} תודה, והמשך יום נעים</gel:log>
+          <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). ${mailLog}</gel:log>
         </core:when>
         <core:when test="${empty(mail_from)}">
           <gel:log level="ERROR">No email sent for form ${formCode}. Fill in mail_from at the top of the script</gel:log>
@@ -182,7 +186,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags and an in-mem
               <gel:log level="ERROR">The email for form ${formCode} to ${mailTo} failed. ${mailError}</gel:log>
             </core:when>
             <core:otherwise>
-              <gel:log level="INFO">Email for form ${formCode} sent to the last signer, ${mailTo}</gel:log>
+              <gel:log level="INFO">Email sent. ${mailLog}</gel:log>
             </core:otherwise>
           </core:choose>
         </core:otherwise>

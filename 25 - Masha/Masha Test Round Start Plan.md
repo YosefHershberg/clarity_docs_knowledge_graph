@@ -47,7 +47,7 @@ Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.co
 5. **Email** each remaining signer except the last one, one message per person, with test email 1 from [[Masha Signature Emails]]. A signer without an address is skipped with a warning. One failed message does not stop the others.
 6. **Write a summary** to the process messages: rows removed, emails sent, skipped and failed.
 
-With `DEBUG_FLAG` = `true`, steps 1 to 4 run as usual. Step 5 sends nothing and writes each recipient, subject and body to the process messages, so the content can be checked. Any value other than `false` also blocks sending.
+With `DEBUG_FLAG` = `true`, steps 1 to 4 run as usual and step 5 sends nothing. In both modes each recipient, subject and body is written to the process messages, so the content can be checked. Any value other than `false` also blocks sending.
 
 Reading is SQL. Changes go through REST with the session pattern in [[Calling REST from GEL]]: a delete on `custSignaturess`, and an update of `p_status_form_masha` on `custFormsMashas`.
 

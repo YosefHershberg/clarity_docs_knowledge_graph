@@ -73,8 +73,8 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             xmlns:sql="jelly:sql">
 
   <!-- Custom Script Parameter. Emails are sent only when it is false.
-       Set it to true in an environment without a mail server: everything else still runs,
-       and the emails are written to the process messages instead -->
+       Set it to true in an environment without a mail server: everything else still runs.
+       In both cases the full content of every email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
@@ -266,6 +266,8 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
     <core:set var="sendEmails" value="${devFlag.trim().toLowerCase() == 'false'}"/>
     <core:set var="formUrl" value="${base_url}/pm/#/customobjects/custFormsMashas/${formId}/details"/>
     <core:set var="subject" value="טופס ${formName}, הועלה לטסט"/>
+    <!-- The same email as one line, for the process messages -->
+    <core:set var="mailLog" value="Subject: ${subject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} השלים תהליך העלאה לטסט / סטטוס הטופס שונה ל&quot;הועבר לטסט&quot; / לשימושך, להלן לינק לטופס ${formUrl} / תודה, והמשך יום נעים"/>
 
     <core:if test="${sendEmails and empty(email_from)}">
       <core:set var="problems" value="${problems + 1}"/>
@@ -297,7 +299,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             <gel:log level="WARN">No email to ${row.user_name}: the user has no email address</gel:log>
           </core:when>
           <core:when test="${!sendEmails}">
-            <gel:log level="INFO">Not sent (DEBUG_FLAG = ${DEBUG_FLAG}). To: ${row.user_name}, ${emailTo}. Subject: ${subject}. Link: ${formUrl}</gel:log>
+            <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). To: ${row.user_name}, ${emailTo} | ${mailLog}</gel:log>
           </core:when>
           <core:otherwise>
             <!-- One failed email does not stop the others -->
@@ -314,6 +316,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
                 </div>
               </gel:email>
               <core:set var="emailsSent" value="${emailsSent + 1}"/>
+              <gel:log level="INFO">Email sent. To: ${row.user_name}, ${emailTo} | ${mailLog}</gel:log>
             </core:catch>
             <core:if test="${emailError != null}">
               <core:set var="problems" value="${problems + 1}"/>

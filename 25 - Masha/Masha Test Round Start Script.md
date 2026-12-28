@@ -52,7 +52,8 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
 
   <!-- Custom Script Parameter, shown on the action's page in the process.
        false : emails are sent
-       true  : no emails, their content is written to the process messages. Use this in dev -->
+       true  : no emails are sent. Use this in dev
+       In both cases the full content of every email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
 
   <!-- >>> TO FILL IN: the address the emails are sent from. While it is empty, the script refuses to run with DEBUG_FLAG = false <<< -->
@@ -280,6 +281,9 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
       <!-- The email is HTML, so special characters in the form name are replaced by their HTML codes -->
       <core:set var="htmlName" value="${formName.replace('&amp;', '&amp;amp;').replace('&lt;', '&amp;lt;').replace('&gt;', '&amp;gt;')}"/>
 
+      <!-- The same email as one line, for the process messages -->
+      <core:set var="mailLog" value="Subject: ${subject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} הועבר לסבב חתימות לפני עלייה לטסט / ${line2} / ${line3}: ${link} / תודה, והמשך יום נעים"/>
+
       <!-- E. One email per signer, so one bad address does not affect the others -->
       <core:forEach items="${signerRows.rows}" var="row">
         <core:set var="userId">${row.user_id}</core:set>
@@ -292,7 +296,7 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
             </core:when>
             <core:when test="${!sendEmails}">
               <core:set var="skippedCount" value="${skippedCount + 1}"/>
-              <gel:log level="INFO">DEBUG_FLAG = ${DEBUG_FLAG}, email not sent. To: ${address} | Subject: ${subject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} הועבר לסבב חתימות לפני עלייה לטסט / ${line2} / ${line3}: ${link} / תודה, והמשך יום נעים</gel:log>
+              <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). To: ${address} | ${mailLog}</gel:log>
             </core:when>
             <core:otherwise>
               <core:catch var="mailError">
@@ -309,7 +313,10 @@ ${line2}<br/>
                   <core:set var="failedCount" value="${failedCount + 1}"/>
                   <gel:log level="ERROR">Email to ${address} failed. ${mailError}</gel:log>
                 </core:when>
-                <core:otherwise><core:set var="sentCount" value="${sentCount + 1}"/></core:otherwise>
+                <core:otherwise>
+                  <core:set var="sentCount" value="${sentCount + 1}"/>
+                  <gel:log level="INFO">Email sent. To: ${address} | ${mailLog}</gel:log>
+                </core:otherwise>
               </core:choose>
             </core:otherwise>
           </core:choose>
