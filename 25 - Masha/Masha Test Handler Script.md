@@ -22,7 +22,7 @@ Process 3 of 4 in the test signature round ("פניה לגורם המטפל"): w
 
 Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true`. No real email has been sent yet, and `email_from` is still empty.
 
-The active process is `test_round_notify_handler`, since 2026-12-28. The first one, `test_round_handler`, is On Hold and renamed "Test Round - Notify Handler (old)". Never have both Active. Clarity locks a process's start options and steps once it has runs, even On Hold, so the start condition Yosef asked for was set on a copy (Properties > Save As). The same will apply when `email_from` is filled in. The comment at the top of the script still names the old ID and condition.
+The active process is `test_round_notify_handler`, since 2026-12-28. It replaced the first one, `test_round_handler`, which was deleted with its runs the same day (Yosef). Clarity locks a process's start options and steps once it has runs, even On Hold, so the start condition Yosef asked for was set on a copy (Properties > Save As). The same will apply when `email_from` is filled in. The comment at the top of the script still names the old ID and condition.
 
 ## Setup
 
@@ -61,7 +61,7 @@ Run on 2026-12-28 on form FRM00000012.
 | Last signer done, another signer missing | Nothing to do |
 | That other signer then approves | **Not started, the form stays in status 2** |
 
-### First process, `test_round_handler` (condition: approval only)
+### First process, `test_round_handler` (condition: approval only, deleted)
 
 Run on 2026-12-28 in app.proceed-ppm.com, on form FRM00000012 ("P3 TEST Notify Handler") with its five signers, through the UI. Results were read from the process messages and the form.
 
