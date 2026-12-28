@@ -73,6 +73,7 @@ Source: **prod**, process messages read 2026-12-28. The prod script Yosef pasted
 | 28 Dec | 00:25 | 00:51 | failed 00:49 |
 
 - That the running autoschedule makes `clearLocks` wait is inferred from this match, not seen directly. On 26 December the unlock went through; whether that autoschedule had nothing to change or was cut short by the unlock is not known.
+- **Could another process have written those dates?** Unlikely. Between 00:25 and the date changes, the prod process list for 27 and 28 December (read 2026-12-28; 25 December not checked) shows only this process, [[Update predecssor_]], [[Cross Dependency Count Field]], [[Update assigned_resources from task to TFS - JOB]] and the 10-minute [[Change status from TFS to clatiry task of project On Going- JOB]]. By their dev scripts, only the last one writes Start/Finish, and it writes the current time, while the audited values are planned dates at 08:00/17:00. The [[Update task - tfs project type On going new trigert v3]] runs start with or after the date changes. The audit names only Administrator, so a REST call from outside Clarity is not ruled out.
 - The autoschedule itself is getting slower: about 3 to 9 minutes from submit to date changes on 19 to 23 December, 23 to 26 minutes on 25 to 28 December. Cause not known.
 - After the failed run of 2026-12-28, the 02:15 run found no locked projects.
 - HTTP 200 returns an HTML page, not JSON, and does not prove that the lock was removed.
