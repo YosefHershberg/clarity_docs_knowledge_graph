@@ -23,7 +23,7 @@ Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEB
 ## Setup
 
 1. In Studio, check that **Event Enabled** is on for the object `signatures`. Auto-start needs it.
-2. Administration > Data Administration > Processes > New. Suggested name "Test Round - Email Last Signer", ID `test_round_last_signer`.
+2. Administration > Data Administration > Processes > New. Name "Test Round - Email Last Signer", ID `test_round_last_signer`. Description: "When all other signers have approved, emails the last signer."
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1 and "אישור העברה לטסט" [Previous Value] = 0. Leave "Do not start a new process if one is already running" off.
 5. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start straight to Finish, with no steps between (told by Yosef, 2026-12-28).

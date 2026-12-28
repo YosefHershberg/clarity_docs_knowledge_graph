@@ -22,14 +22,14 @@ Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DE
 
 ## Setup
 
-1. Administration > Data Administration > Processes > New. Name "העברה לטסט", ID `test_round_start`.
+1. Administration > Data Administration > Processes > New. Name "Test Round - Start", ID `test_round_start`. Description: "Starts the test signature round: removes repeated signers and emails all signers except the last signer."
 2. Objects: primary object **טפסים - מש"א** (`forms_masha`), "Available for On-demand Start" = **Yes**.
 3. Start Options: **On-demand**.
 4. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start directly to Finish, with no step in between (told by Yosef, 2026-12-28).
 5. On the action's page, set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. Leave `false` elsewhere.
 6. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run stops without changing anything.
 7. Validate, then set the mode to Active.
-8. In the form's blueprint: Actions > Edit > Add Process, choose the process, and publish. Give the users the `Process - Start` right on it. In app.proceed-ppm.com this is done on the default blueprint "טפסים מש"א - חדש", so the button shows on every form that uses it.
+8. In the form's blueprint: Actions > Edit > Add Process, choose the process, name the action "העברה לטסט", and publish. The button shows the name of the action, not of the process. Give the users the `Process - Start` right on it. In app.proceed-ppm.com this is done on the default blueprint "טפסים מש"א - חדש", so the button shows on every form that uses it.
 
 ## Test results
 
