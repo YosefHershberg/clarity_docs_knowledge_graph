@@ -59,11 +59,25 @@ Source: **prod**, process messages read 2026-12-28. The prod script Yosef pasted
 - Runs of 2026-12-25, 27 and 28 at 00:30 failed (instances 8016741, 8019917, 8020771), all with `JellyTagException ... <core:new> null`, caused by a `NullPointerException` in `InputStreamReader`. All other runs from 2026-12-24 to 28 completed.
 - Same course each time: project `CL00001708` (*On Going Feature*, id 5183026) is found locked at 00:34, the `security.clearLocks` POST is sent, and the script fails at 00:49. So the request got no usable answer for 15 minutes.
 - Why it shows as a null pointer: the script then calls `getErrorStream()`, which returns null, and passes it to `InputStreamReader`. Reproduced outside Clarity with Apache Jelly 1.0.1, both with a dropped connection and with an empty 504 reply. Which of the two happens in prod is not known, because Jelly hides the exception.
-- Likely reason for the hang (**inferred**, not proven): the autoschedule of the same project is still running. [[Autoschedule on All in Going]] only submits it (`SubmitAutoscheduleJobFast` returns at once, and the run does not appear in the job log). That process ended at about 00:14 until 2026-12-21 and at 00:23 to 00:25 from 2026-12-25, so the autoschedule now starts about 10 minutes later. The 2026-12-26 run had the same timing and succeeded.
+- **Autoschedule was still running** on that project at 00:34 on all three failed nights. [[Autoschedule on All in Going]] only submits it (`SubmitAutoscheduleJobFast` returns at once, and the run does not appear in the job log), but the Global Audit Trail (object Task, changed by Administrator) shows when it writes the new Start/Finish dates. Read in **prod** 2026-12-28, a few *QA ...* tasks of *On Going Feature* per night:
+
+| Night | Submitting process ended | Dates written | 00:30 unlock run |
+|---|---|---|---|
+| 19 Dec | 00:14 (typical that week, not read for this night) | 00:17 | not checked |
+| 22 Dec | 00:17 | 00:24 | not checked |
+| 23 Dec | 00:18 | 00:27 | not checked |
+| 24 Dec | status Error | 00:35 | completed 00:35, a minute later than usual |
+| 25 Dec | 00:23 | 00:46 | failed 00:49 |
+| 26 Dec | 00:24 | no date changes found | completed 00:34 |
+| 27 Dec | 00:24 | 00:47 to 00:48 | failed 00:49 |
+| 28 Dec | 00:25 | 00:51 | failed 00:49 |
+
+- That the running autoschedule makes `clearLocks` wait is inferred from this match, not seen directly. On 26 December the unlock went through; whether that autoschedule had nothing to change or was cut short by the unlock is not known.
+- The autoschedule itself is getting slower: about 3 to 9 minutes from submit to date changes on 19 to 23 December, 23 to 26 minutes on 25 to 28 December. Cause not known.
 - After the failed run of 2026-12-28, the 02:15 run found no locked projects.
 - HTTP 200 returns an HTML page, not JSON, and does not prove that the lock was removed.
 
-Fix, **proposed 2026-12-28, not yet installed**: `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule - fixed.gel.xml`. It limits the wait to 2 minutes, logs a failed request as `WARN` and goes on, lists projects that are still locked at the end, and no longer logs the session ID. Also suggested: move the 00:30 run to about 01:15.
+Fix, **proposed 2026-12-28, not yet installed**: `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule - fixed.gel.xml`. It limits the wait to 2 minutes, logs a failed request as `WARN` and goes on, lists projects that are still locked at the end, and no longer logs the session ID. It does not remove the overlap with the autoschedule. For that, the suggestion is to move the 00:30 run to about 01:15 (on 28 December the dates were written at 00:51).
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Unlock Projects after Autoschedule.gel.xml` — 1 script(s).
