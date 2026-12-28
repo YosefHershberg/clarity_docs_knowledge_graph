@@ -44,6 +44,8 @@ Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEB
 
 Run in app.proceed-ppm.com on 2026-12-28, on the test form FRM00000015 ("P2 TEST - last signer & email"), `DEBUG_FLAG` = `true`. Event Enabled was already on for `signatures`.
 
+The test form was deleted on 2026-12-28 at Yosef's request. Clarity first refused with "BPM-0200: The object being deleted is associated with an unfinished process instance": the two runs in error had to be cancelled first (Administration > Processes > Initiated > Cancel Process). A form whose signatures have a failed run cannot be deleted until that is done.
+
 | Case | Result |
 | --- | --- |
 | Tick while the form is in status 1 | Starts by itself; "No email needed", the form is not in the test round |
