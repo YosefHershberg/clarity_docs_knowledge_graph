@@ -10,7 +10,7 @@ aliases:
 canonical: true
 client: masha
 source: told by Yosef
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -19,16 +19,16 @@ domain: client
 
 Process 3 of 4 in the test signature round ("פניה לגורם המטפל"): when the round is finished and the last signer chose a גורם מטפל, email that person and set the form to status 9, בהעברה לטסט. Yosef asked for the script on 2026-12-24. The round is described in [[Masha Signature Rounds]].
 
-Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST server and an in-memory database. Not yet run in Clarity.
+Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true`. No real email has been sent yet, and `email_from` is still empty.
 
 ## Setup
 
-1. **Event Enabled** must be on for the object `signatures`. It is on (told by Yosef, 2026-12-24).
-2. Administration > Data Administration > Processes > New. Suggested name "Test Round - Notify Handler", ID `test_round_handler`.
+1. **Event Enabled** must be on for the object `signatures`. It is on (told by Yosef, 2026-12-24; seen in Studio, 2026-12-28).
+2. Administration > Data Administration > Processes > New. Name "Test Round - Notify Handler", ID `test_round_handler`.
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1, with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
-5. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
-6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`.
+5. In the **Start step**, add one System Action > Custom Script, synchronous, holding the script below, then connect Start > Finish. No other steps (told by Yosef, 2026-12-28).
+6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`. Clarity left the value blank instead of showing the script's default `false` (seen 2026-12-28), so type the value in every environment. How a blank value behaves was not tested.
 7. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run logs an error and changes nothing.
 8. Validate, then set the mode to Active.
 
@@ -43,11 +43,29 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 - `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value blocks it, and the form is still updated. In both modes the full content of the email is written to the process messages.
 - The email text is test email 3 in [[Masha Signature Emails]].
 
+## Tests in Clarity
+
+Run on 2026-12-28 in app.proceed-ppm.com, on form FRM00000012 ("P3 TEST Notify Handler") with its five signers, through the UI. Results were read from the process messages and the form.
+
+| Case | Result |
+| --- | --- |
+| Approval while the form is in status 1 | Nothing to do |
+| Last signer approves, no handler, others missing | Nothing to do |
+| Last signer approved and chose a handler, others missing | Nothing to do, until the final approval |
+| Final approval by another signer, after the last signer | Email logged, status 9, handler on the form |
+| Approval first, גורם מטפל להעברה לטסט second | Email logged, status 9 on the form, new handler reported in the message |
+| גורם מטפל first, אישור העברה לטסט second | Email logged, status 9 on the form, handler reported in the message |
+| Approval again at status 9, same handler | Nothing to do, already notified |
+| Handler cleared at status 9 | Nothing to do |
+| Handler replaced at status 9 | Email logged to the new handler |
+| No last signer, or two | "Failed", nothing sent |
+
+The runs also confirmed that `signatures.test_implem` holds a user ID (the email went to the person shown in the UI), and that the REST names `p_status_form_masha` and `p_test_implem` work.
+
 ## Not verified
 
-- That `signatures.test_implem` holds a user ID. On the form it does: 5005002 is shown in Clarity as the person whose user ID it is, not the person whose resource ID it is (Yosef's query and the UI, 2026-12-24). The rows on `signatures` were all empty, so the same is assumed there.
-- The REST names `p_status_form_masha` and `p_test_implem` on the form. `p_status_form_masha` was seen in Studio (2026-12-24). `p_test_implem` follows the usual pattern, but `p_Move_Test` on the change objects shows that the case can differ.
-- That `gel:email` sends the body as HTML, and that a failed send raises an error the script can catch.
+- Sending a real email: `gel:email` with the sender address, the HTML body, and that a failed send raises an error the script can catch.
+- A blank `DEBUG_FLAG` value.
 
 ## Script
 
