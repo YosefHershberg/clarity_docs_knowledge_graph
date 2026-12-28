@@ -28,8 +28,8 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1, with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
 5. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
-6. In dev, set the Custom Script Parameter `is_dev` to `true`.
-7. Before running with `is_dev` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run logs an error and changes nothing.
+6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`.
+7. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run logs an error and changes nothing.
 8. Validate, then set the mode to Active.
 
 ## Behaviour
@@ -40,7 +40,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 - Status 9 is set by this process (told by Yosef). The form's `test_implem` gets the handler from the signature row, because the spec says the form's field reflects it.
 - A handler replaced at status 9 is emailed too (our proposal, not confirmed by Yosef).
 - If the email fails, or the handler has no address, the form is not updated. If the update fails after the email was sent, the next save on an approved row sends it again.
-- `is_dev` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value writes it to the process messages, and the form is still updated.
+- `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value writes it to the process messages, and the form is still updated.
 - The email text is test email 3 in [[Masha Signature Emails]].
 
 ## Not verified
@@ -58,7 +58,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 
   1. Check that the round is finished: exactly one last signer, who approved and chose a handler,
      and all the other signers approved
-  2. Email the handler (only when is_dev is false)
+  2. Email the handler (only when DEBUG_FLAG is false)
   3. Set the form to status 9 and copy the handler to the form
 
   Every saved change to an approved signature row starts this process, so most runs end at step 1
@@ -72,10 +72,10 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
 
   <!-- Custom Script Parameter, shown on the action page in Clarity.
        false : emails are sent. Any other value: emails are only written to the process messages -->
-  <gel:parameter var="is_dev" default="false"/>
+  <gel:parameter var="DEBUG_FLAG" default="false"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
-       email_from : SENDER ADDRESS, MUST BE FILLED IN before is_dev can be false
+       email_from : SENDER ADDRESS, MUST BE FILLED IN before DEBUG_FLAG can be false
        base_url   : address users open in the browser, used in the link to the form
        rest_url   : REST address as seen from the Clarity server itself
        api_user   : Clarity user that the REST call runs as -->
@@ -185,10 +185,10 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
       <core:set var="problem" value="No user was found for handler ${handlerId}"/>
     </core:when>
     <!-- The next two matter only when emails are really sent -->
-    <core:when test="${is_dev == 'false' and empty(handlerEmail)}">
+    <core:when test="${DEBUG_FLAG == 'false' and empty(handlerEmail)}">
       <core:set var="problem" value="Handler ${handlerName} has no email address"/>
     </core:when>
-    <core:when test="${is_dev == 'false' and empty(email_from)}">
+    <core:when test="${DEBUG_FLAG == 'false' and empty(email_from)}">
       <core:set var="problem" value="The sender address (email_from) is not filled in at the top of the script"/>
     </core:when>
   </core:choose>
@@ -203,7 +203,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
     <core:set var="safeName" value="${formName.replaceAll('&amp;', '&amp;amp;').replaceAll('&lt;', '&amp;lt;').replaceAll('&gt;', '&amp;gt;')}"/>
 
     <core:choose>
-      <core:when test="${is_dev == 'false'}">
+      <core:when test="${DEBUG_FLAG == 'false'}">
         <core:catch var="mailError">
           <gel:email from="${email_from}" fromName="Clarity" to="${handlerEmail}" subject="${mailSubject}"><![CDATA[<div dir="rtl">
 <div>שלום</div>
@@ -224,7 +224,7 @@ Status: tested outside Clarity only, with a mock of Clarity's tags, a mock REST 
         <core:if test="${empty(handlerEmail)}">
           <gel:log level="WARN">Handler ${handlerName} has no email address</gel:log>
         </core:if>
-        <gel:log level="INFO">is_dev = ${is_dev}, email not sent. To: ${handlerName}, ${handlerEmail}. Subject: ${mailSubject}. Body: שלום. לידיעתך, טופס ${formName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט. הטיפול בהעלאת הטופס לטסט הועבר לאחריותך. לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה "הועבר לטסט". ניתן לבצע פעולה זו בלינק הבא: ${formUrl} תודה, והמשך יום נעים</gel:log>
+        <gel:log level="INFO">DEBUG_FLAG = ${DEBUG_FLAG}, email not sent. To: ${handlerName}, ${handlerEmail}. Subject: ${mailSubject}. Body: שלום. לידיעתך, טופס ${formName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט. הטיפול בהעלאת הטופס לטסט הועבר לאחריותך. לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה "הועבר לטסט". ניתן לבצע פעולה זו בלינק הבא: ${formUrl} תודה, והמשך יום נעים</gel:log>
       </core:otherwise>
     </core:choose>
 

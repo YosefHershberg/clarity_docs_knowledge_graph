@@ -28,7 +28,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 2. Primary object: **טפסים - מש"א** (`forms_masha`). Event Enabled is on (seen in Studio, 2026-12-24).
 3. **Auto-start**, Start Event **Update**, condition "הועבר לטסט" (`move_treat_test`) = 1 and its [Previous Value] = 0. Turn on "Do not start a new process if one is already running".
 4. One step between Start and Finish, with one System Action > Custom Script holding the script below.
-5. Set the Custom Script Parameter `is_dev` to `true` in dev. The default is `false`.
+5. Set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. The default is `false`.
 6. Validate, then set the mode to Active.
 
 ## Behaviour
@@ -37,7 +37,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
 - Order: change rows, then the form's status and date, then the emails. The spec lists the email first, but its text says the status has already changed.
 - If a change row or the form update fails, the form is not closed, nothing is emailed and the box is unticked, so the handler can tick it again. Rows already ticked are skipped on the next run.
 - Emails go to every signer once, including the last signer, so the number of last signers is not checked here. Text: test email 4 in [[Masha Signature Emails]].
-- `email_from` is empty until the sender is known (Q13 in [[Masha Forms Open Questions]]). With `is_dev` = `false` and no sender, the form is closed but no email is sent, and an `ERROR` is logged.
+- `email_from` is empty until the sender is known (Q13 in [[Masha Forms Open Questions]]). With `DEBUG_FLAG` = `false` and no sender, the form is closed but no email is sent, and an `ERROR` is logged.
 - Not touched, because the spec does not list them: `move_qa_by` on the form, `move_qa_date` and `move_qa_by` on `change_data_base`, and the fourth tab "העתקת תוכן טבלאות" (`custMoveTabless`).
 
 ## To verify in Clarity
@@ -75,10 +75,10 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   <!-- Custom Script Parameter. Emails are sent only when it is false.
        Set it to true in an environment without a mail server: everything else still runs,
        and the emails are written to the process messages instead -->
-  <gel:parameter var="is_dev" default="false"/>
+  <gel:parameter var="DEBUG_FLAG" default="false"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
-       email_from : TODO sender address of the emails. Must be filled in before is_dev is set to false
+       email_from : TODO sender address of the emails. Must be filled in before DEBUG_FLAG is set to false
        base_url   : address users open in the browser, used in the link to the form
        rest_url   : REST address as seen from the Clarity server itself
        api_user   : Clarity user that the REST calls run as -->
@@ -262,7 +262,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
   <!-- F. Email all the signers, only after the form was closed -->
   <core:if test="${formClosed}">
     <!-- Only the exact value false sends emails. Any other value, also an empty one, does not -->
-    <core:set var="devFlag">${is_dev}</core:set>
+    <core:set var="devFlag">${DEBUG_FLAG}</core:set>
     <core:set var="sendEmails" value="${devFlag.trim().toLowerCase() == 'false'}"/>
     <core:set var="formUrl" value="${base_url}/pm/#/customobjects/custFormsMashas/${formId}/details"/>
     <core:set var="subject" value="טופס ${formName}, הועלה לטסט"/>
@@ -297,7 +297,7 @@ Status: tested outside Clarity only, with a mock REST server and an in-memory da
             <gel:log level="WARN">No email to ${row.user_name}: the user has no email address</gel:log>
           </core:when>
           <core:when test="${!sendEmails}">
-            <gel:log level="INFO">Not sent (is_dev = ${is_dev}). To: ${row.user_name}, ${emailTo}. Subject: ${subject}. Link: ${formUrl}</gel:log>
+            <gel:log level="INFO">Not sent (DEBUG_FLAG = ${DEBUG_FLAG}). To: ${row.user_name}, ${emailTo}. Subject: ${subject}. Link: ${formUrl}</gel:log>
           </core:when>
           <core:otherwise>
             <!-- One failed email does not stop the others -->

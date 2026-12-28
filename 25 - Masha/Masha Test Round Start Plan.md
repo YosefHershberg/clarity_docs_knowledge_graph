@@ -31,9 +31,9 @@ Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.co
 
 | Setting | Kind | Value |
 |---|---|---|
-| `is_dev` | Custom Script Parameter | `false` by default. `true` in dev |
+| `DEBUG_FLAG` | Custom Script Parameter | `false` by default. `true` in dev |
 | `base_url`, `rest_url`, `api_user` | Fixed in the script, as in [[Masha New Form Process Script]] | same values |
-| `email_from` | Fixed in the script | not known yet (Q13). While empty, the script refuses to run with `is_dev` = `false` |
+| `email_from` | Fixed in the script | not known yet (Q13). While empty, the script refuses to run with `DEBUG_FLAG` = `false` |
 
 ## What the script does
 
@@ -47,7 +47,7 @@ Broadcom describes the button setup in [KB 401210](https://knowledge.broadcom.co
 5. **Email** each remaining signer except the last one, one message per person, with test email 1 from [[Masha Signature Emails]]. A signer without an address is skipped with a warning. One failed message does not stop the others.
 6. **Write a summary** to the process messages: rows removed, emails sent, skipped and failed.
 
-With `is_dev` = `true`, steps 1 to 4 run as usual. Step 5 sends nothing and writes each recipient, subject and body to the process messages, so the content can be checked. Any value other than `false` also blocks sending.
+With `DEBUG_FLAG` = `true`, steps 1 to 4 run as usual. Step 5 sends nothing and writes each recipient, subject and body to the process messages, so the content can be checked. Any value other than `false` also blocks sending.
 
 Reading is SQL. Changes go through REST with the session pattern in [[Calling REST from GEL]]: a delete on `custSignaturess`, and an update of `p_status_form_masha` on `custFormsMashas`.
 
@@ -64,6 +64,6 @@ Reading is SQL. Changes go through REST with the session pattern in [[Calling RE
 
 ## Test in dev
 
-Use `FRM00000011` (status 1, six signers, one last signer) with `is_dev` = `true`. Expected: status becomes 2, five emails appear in the process messages, none for the last signer. Then run it again: it must refuse, because the status is no longer 1.
+Use `FRM00000011` (status 1, six signers, one last signer) with `DEBUG_FLAG` = `true`. Expected: status becomes 2, five emails appear in the process messages, none for the last signer. Then run it again: it must refuse, because the status is no longer 1.
 
 See also: [[Masha Signature Rounds]], [[Masha Forms Open Questions]], [[Masha Database Columns]].

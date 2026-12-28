@@ -43,7 +43,7 @@ In the test round each part is a separate process (Yosef, 2026-12-24):
 | 3 | פניה לגורם המטפל תהליך 3 מתוך 4 | being planned |
 | 4 | סגירת טיפול העלאה לטסט תהליך 4 מתוך 4 | [[Masha Close Test Process Script]] |
 
-All four scripts have the `is_dev` parameter described in [[Masha Signature Emails]].
+All four scripts have the `DEBUG_FLAG` parameter described in [[Masha Signature Emails]].
 
 ## 1. Start the round
 

@@ -34,7 +34,7 @@ The sender address is not in the spec (Q13 in [[Masha Forms Open Questions]]).
 
 ## Sending rule
 
-Told by Yosef, 2026-12-24: every script has a Custom Script Parameter `is_dev`, `false` by default. Emails are sent only when it is `false`. Yosef sets it to `true` in the dev environment, which has no working mail server.
+Told by Yosef, 2026-12-24: every script has a Custom Script Parameter `DEBUG_FLAG`, `false` by default. Emails are sent only when it is `false`. Yosef sets it to `true` in the dev environment, which has no working mail server.
 
 ## Test round
 

@@ -26,8 +26,8 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
 2. Objects: primary object **טפסים - מש"א** (`forms_masha`), "Available for On-demand Start" = **Yes**.
 3. Start Options: **On-demand**.
 4. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
-5. On the action's page, set the Custom Script Parameter `is_dev` to `true` in dev. Leave `false` elsewhere.
-6. Before running with `is_dev` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run stops without changing anything.
+5. On the action's page, set the Custom Script Parameter `DEBUG_FLAG` to `true` in dev. Leave `false` elsewhere.
+6. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run stops without changing anything.
 7. Validate, then set the mode to Active.
 8. In the form's blueprint: Actions > Edit > Add Process, choose the process, and publish. Give the users the `Process - Start` right on it.
 
@@ -53,9 +53,9 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
   <!-- Custom Script Parameter, shown on the action's page in the process.
        false : emails are sent
        true  : no emails, their content is written to the process messages. Use this in dev -->
-  <gel:parameter var="is_dev" default="false"/>
+  <gel:parameter var="DEBUG_FLAG" default="false"/>
 
-  <!-- >>> TO FILL IN: the address the emails are sent from. While it is empty, the script refuses to run with is_dev = false <<< -->
+  <!-- >>> TO FILL IN: the address the emails are sent from. While it is empty, the script refuses to run with DEBUG_FLAG = false <<< -->
   <core:set var="email_from" value=""/>
 
   <!-- Other settings: fixed values, edit them here when moving to another environment
@@ -69,8 +69,8 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
   <!-- Clarity fills gel_objectInstanceId with the internal ID of the form the process was started from -->
   <core:set var="formId">${gel_objectInstanceId}</core:set>
 
-  <!-- Emails are sent only when is_dev is exactly false. Any other value blocks them -->
-  <core:set var="isDevText">${is_dev}</core:set>
+  <!-- Emails are sent only when DEBUG_FLAG is exactly false. Any other value blocks them -->
+  <core:set var="isDevText">${DEBUG_FLAG}</core:set>
   <core:set var="sendEmails" value="${isDevText.trim().toLowerCase() == 'false'}"/>
 
   <!-- stopReason : why the script must stop. Empty = carry on
@@ -292,7 +292,7 @@ Status: tested outside Clarity only, with a mock REST server, an in-memory datab
             </core:when>
             <core:when test="${!sendEmails}">
               <core:set var="skippedCount" value="${skippedCount + 1}"/>
-              <gel:log level="INFO">is_dev = ${is_dev}, email not sent. To: ${address} | Subject: ${subject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} הועבר לסבב חתימות לפני עלייה לטסט / ${line2} / ${line3}: ${link} / תודה, והמשך יום נעים</gel:log>
+              <gel:log level="INFO">DEBUG_FLAG = ${DEBUG_FLAG}, email not sent. To: ${address} | Subject: ${subject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} הועבר לסבב חתימות לפני עלייה לטסט / ${line2} / ${line3}: ${link} / תודה, והמשך יום נעים</gel:log>
             </core:when>
             <core:otherwise>
               <core:catch var="mailError">
