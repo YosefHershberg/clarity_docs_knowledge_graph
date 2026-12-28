@@ -18,7 +18,7 @@ domain: client
 
 Process 2 of 4 in the test signature round ("פניה לחותם האחרון"): when all the other signers have approved, email the last signer to sign and choose the handler. Yosef asked for the script on 2026-12-24. The round is described in [[Masha Signature Rounds]].
 
-Status: tested outside Clarity only, with a mock of Clarity's tags and an in-memory database. Not yet run in Clarity. The sender address (`mail_from`) is not known yet and must be filled in before `DEBUG_FLAG` is `false`.
+Status: set up, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true` (see Test results). Real sending is not tested. The sender address (`mail_from`) is not known yet and must be filled in before `DEBUG_FLAG` is `false`.
 
 ## Setup
 
@@ -26,8 +26,8 @@ Status: tested outside Clarity only, with a mock of Clarity's tags and an in-mem
 2. Administration > Data Administration > Processes > New. Suggested name "Test Round - Email Last Signer", ID `test_round_last_signer`.
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition "אישור העברה לטסט" = 1 and "אישור העברה לטסט" [Previous Value] = 0. Leave "Do not start a new process if one is already running" off.
-5. One step between Start and Finish, with one System Action > Custom Script, synchronous, holding the script below. Connect Start > step > Finish.
-6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`.
+5. In the **Start** step, add one System Action > Custom Script, synchronous, holding the script below. Connect Start straight to Finish, with no steps between (told by Yosef, 2026-12-28).
+6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`. The box is empty when the action is first created.
 7. Validate, then set the mode to Active.
 
 ## Behaviour
@@ -39,6 +39,22 @@ Status: tested outside Clarity only, with a mock of Clarity's tags and an in-mem
 - The email text is from "משא תיאור פיתרון 2" (spec), with "על מנת השלים" corrected to "על מנת להשלים".
 - The link opens the signatures tab. Its address was seen in the UI of app.proceed-ppm.com, 2026-12-24.
 - The script writes nothing to Clarity.
+
+## Test results
+
+Run in app.proceed-ppm.com on 2026-12-28, on the test form FRM00000015 ("P2 TEST - last signer & email"), `DEBUG_FLAG` = `true`. Event Enabled was already on for `signatures`.
+
+| Case | Result |
+| --- | --- |
+| Tick while the form is in status 1 | Starts by itself; "No email needed", the form is not in the test round |
+| Tick in status 2, others still missing | "No email yet", with the correct number of missing approvals |
+| Last missing regular signer ticks | Full email logged as "Email NOT sent"; correct recipient, form name (with `&`) and ID |
+| The last signer's own tick | The same email is logged again, as the spec implies |
+| Approval is unticked | The process does not start |
+| No last signer | Error "must have exactly one last signer, but has 0"; the run stays in error |
+| Two last signers | Same error with 2; the run stays in error |
+
+Not tested in Clarity: real sending, a last signer with no email address, an empty `DEBUG_FLAG` box, and opening the link from the email.
 
 ## Script
 
