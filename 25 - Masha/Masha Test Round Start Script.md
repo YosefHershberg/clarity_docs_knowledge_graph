@@ -70,6 +70,10 @@ Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FR
        true  : no emails are sent. Use this in dev
        In both cases the full content of every email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
+  <!-- Clarity passes parameters as text, so turn it into a real boolean here. The rest of the script uses only isDebug.
+       Only the word false turns debug off. A blank or misspelled value counts as true, so no email goes out by mistake -->
+  <core:set var="debugText">${DEBUG_FLAG}</core:set>
+  <core:set var="isDebug" value="${debugText.trim().toLowerCase() != 'false'}"/>
 
   <!-- >>> TO FILL IN: the address the emails are sent from. While it is empty, the script refuses to run with DEBUG_FLAG = false <<< -->
   <core:set var="email_from" value=""/>
@@ -84,10 +88,6 @@ Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FR
 
   <!-- Clarity fills gel_objectInstanceId with the internal ID of the form the process was started from -->
   <core:set var="formId">${gel_objectInstanceId}</core:set>
-
-  <!-- Emails are sent only when DEBUG_FLAG is exactly false. Any other value blocks them -->
-  <core:set var="isDevText">${DEBUG_FLAG}</core:set>
-  <core:set var="sendEmails" value="${isDevText.trim().toLowerCase() == 'false'}"/>
 
   <!-- stopReason : why the script must stop. Empty = carry on
        steps      : REST calls still to make
@@ -189,7 +189,7 @@ Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FR
     <core:when test="${empty(lastUserId)}">
       <core:set var="stopReason">The row marked "החותם האחרון" has no signer name</core:set>
     </core:when>
-    <core:when test="${sendEmails and empty(email_from)}">
+    <core:when test="${!isDebug and empty(email_from)}">
       <core:set var="stopReason">email_from is not filled in at the top of the script</core:set>
     </core:when>
     <core:otherwise>
@@ -309,9 +309,9 @@ Verified in app.proceed-ppm.com on 2026-12-28, on a form made for this test: `FR
               <core:set var="skippedCount" value="${skippedCount + 1}"/>
               <gel:log level="WARN">No email address for signer ${row.full_name} (user ${userId}), skipped</gel:log>
             </core:when>
-            <core:when test="${!sendEmails}">
+            <core:when test="${isDebug}">
               <core:set var="skippedCount" value="${skippedCount + 1}"/>
-              <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). To: ${address} | ${mailLog}</gel:log>
+              <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${isDebug}). To: ${address} | ${mailLog}</gel:log>
             </core:when>
             <core:otherwise>
               <core:catch var="mailError">

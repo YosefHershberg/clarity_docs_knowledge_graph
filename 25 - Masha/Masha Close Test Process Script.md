@@ -52,6 +52,8 @@ Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-28).
 | Untick the box | Process did not start |
 | Tick the box again | Started again, `rows ticked: 0` because the rows were already ticked, `problems: 0` |
 
+After the script was changed to use the boolean `isDebug` (2026-12-28), the box was unticked and ticked again on FRM00000014: the run completed and the emails were logged as `Email NOT sent (DEBUG_FLAG = true)`.
+
 The form was in status "פתיחה" at the first tick, so closing from any status is confirmed too.
 
 Not tested in Clarity:
@@ -90,6 +92,10 @@ Not tested in Clarity:
        Set it to true in an environment without a mail server: everything else still runs.
        In both cases the full content of every email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
+  <!-- Clarity passes parameters as text, so turn it into a real boolean here. The rest of the script uses only isDebug.
+       Only the word false turns debug off. A blank or misspelled value counts as true, so no email goes out by mistake -->
+  <core:set var="debugText">${DEBUG_FLAG}</core:set>
+  <core:set var="isDebug" value="${debugText.trim().toLowerCase() != 'false'}"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
        email_from : TODO sender address of the emails. Must be filled in before DEBUG_FLAG is set to false
@@ -275,9 +281,8 @@ Not tested in Clarity:
 
   <!-- F. Email all the signers, only after the form was closed -->
   <core:if test="${formClosed}">
-    <!-- Only the exact value false sends emails. Any other value, also an empty one, does not -->
-    <core:set var="devFlag">${DEBUG_FLAG}</core:set>
-    <core:set var="sendEmails" value="${devFlag.trim().toLowerCase() == 'false'}"/>
+    <!-- sendEmails is also turned off below when the sender address is missing -->
+    <core:set var="sendEmails" value="${!isDebug}"/>
     <core:set var="formUrl" value="${base_url}/pm/#/customobjects/custFormsMashas/${formId}/details"/>
     <core:set var="subject" value="טופס ${formName}, הועלה לטסט"/>
     <!-- The same email as one line, for the process messages -->
@@ -313,7 +318,7 @@ Not tested in Clarity:
             <gel:log level="WARN">No email to ${row.user_name}: the user has no email address</gel:log>
           </core:when>
           <core:when test="${!sendEmails}">
-            <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). To: ${row.user_name}, ${emailTo} | ${mailLog}</gel:log>
+            <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${isDebug}). To: ${row.user_name}, ${emailTo} | ${mailLog}</gel:log>
           </core:when>
           <core:otherwise>
             <!-- One failed email does not stop the others -->

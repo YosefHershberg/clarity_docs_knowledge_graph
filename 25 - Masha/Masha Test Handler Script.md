@@ -22,7 +22,7 @@ Process 3 of 4 in the test signature round ("פניה לגורם המטפל"): w
 
 Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with `DEBUG_FLAG` = `true`. No real email has been sent yet, and `email_from` is still empty.
 
-The active process is `test_round_notify_handler`, since 2026-12-28. It replaced the first one, `test_round_handler`, which was deleted with its runs the same day (Yosef). Clarity locks a process's start options and steps once it has runs, even On Hold, so the start condition Yosef asked for was set on a copy (Properties > Save As). The same will apply when `email_from` is filled in. The comment at the top of the script still names the old ID and condition.
+The active process is `test_round_notify_handler`, since 2026-12-28. It replaced the first one, `test_round_handler`, which was deleted with its runs the same day (Yosef). Clarity locks a process's start options and steps once it has runs, even On Hold, so the start condition Yosef asked for was set on a copy (Properties > Save As). The script itself is not locked, see [[Masha Signature Emails#Sending rule]], so `email_from` can be filled in without a copy. The comment at the top of the script still names the old ID and condition.
 
 ## Setup
 
@@ -31,7 +31,7 @@ The active process is `test_round_notify_handler`, since 2026-12-28. It replaced
 3. Objects: primary object **חתימות** (`signatures`).
 4. Start Options: **Auto-start**, Start Event **Update**, condition `signatures.approved_test == 1 && signatures.test_implem != null` (told by Yosef, 2026-12-28: either field can start it, once the other is filled in), with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
 5. In the **Start step**, add one System Action > Custom Script, synchronous, holding the script below, then connect Start > Finish. No other steps (told by Yosef, 2026-12-28).
-6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`. Clarity left the value blank instead of showing the script's default `false` (seen 2026-12-28), so type the value in every environment. How a blank value behaves was not tested.
+6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `true`. Clarity left the value blank instead of showing the script's default `false` (seen 2026-12-28), so type the value in every environment. The script treats a blank value as `true`, so no email is sent.
 7. Before running with `DEBUG_FLAG` = `false`, fill in `email_from` at the top of the script. While it is empty, such a run logs an error and changes nothing.
 8. Validate, then set the mode to Active.
 
@@ -43,7 +43,7 @@ The active process is `test_round_notify_handler`, since 2026-12-28. It replaced
 - Status 9 is set by this process (told by Yosef). The form's `test_implem` gets the handler from the signature row, because the spec says the form's field reflects it.
 - A handler replaced at status 9 is emailed too (our proposal, not confirmed by Yosef).
 - If the email fails, or the handler has no address, the form is not updated. If the update fails after the email was sent, the next save on the last signer's row sends it again.
-- `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is exactly `false`. Any other value blocks it, and the form is still updated. In both modes the full content of the email is written to the process messages.
+- `DEBUG_FLAG` (told by Yosef): the email is sent only when the value is `false` (capitals and spaces around it are ignored). Any other value blocks it, and the form is still updated. In both modes the full content of the email is written to the process messages.
 - The email text is test email 3 in [[Masha Signature Emails]].
 
 ## Tests in Clarity
@@ -83,7 +83,7 @@ The runs also confirmed that `signatures.test_implem` holds a user ID (the email
 ## Not verified
 
 - Sending a real email: `gel:email` with the sender address, the HTML body, and that a failed send raises an error the script can catch.
-- A blank `DEBUG_FLAG` value.
+- A blank `DEBUG_FLAG` value in Clarity. Outside Clarity it counts as `true`.
 
 ## Script
 
@@ -110,6 +110,10 @@ The runs also confirmed that `signatures.test_implem` holds a user ID (the email
        false : the email is sent. Any other value: it is not sent.
        In both cases the full content of the email is written to the process messages -->
   <gel:parameter var="DEBUG_FLAG" default="false"/>
+  <!-- Clarity passes parameters as text, so turn it into a real boolean here. The rest of the script uses only isDebug.
+       Only the word false turns debug off. A blank or misspelled value counts as true, so no email goes out by mistake -->
+  <core:set var="debugText">${DEBUG_FLAG}</core:set>
+  <core:set var="isDebug" value="${debugText.trim().toLowerCase() != 'false'}"/>
 
   <!-- Settings: fixed values, edit them here when moving to another environment
        email_from : SENDER ADDRESS, MUST BE FILLED IN before DEBUG_FLAG can be false
@@ -222,10 +226,10 @@ The runs also confirmed that `signatures.test_implem` holds a user ID (the email
       <core:set var="problem" value="No user was found for handler ${handlerId}"/>
     </core:when>
     <!-- The next two matter only when emails are really sent -->
-    <core:when test="${DEBUG_FLAG == 'false' and empty(handlerEmail)}">
+    <core:when test="${!isDebug and empty(handlerEmail)}">
       <core:set var="problem" value="Handler ${handlerName} has no email address"/>
     </core:when>
-    <core:when test="${DEBUG_FLAG == 'false' and empty(email_from)}">
+    <core:when test="${!isDebug and empty(email_from)}">
       <core:set var="problem" value="The sender address (email_from) is not filled in at the top of the script"/>
     </core:when>
   </core:choose>
@@ -243,7 +247,7 @@ The runs also confirmed that `signatures.test_implem` holds a user ID (the email
     <core:set var="mailLog" value="To: ${handlerName}, ${handlerEmail} | Subject: ${mailSubject} | Body: שלום / לידיעתך, טופס ${formName}, ID ${formCode} סיים סבב חתימות והוא ממתין להעלאה לטסט. / הטיפול בהעלאת הטופס לטסט הועבר לאחריותך. / לאחר סיום הטיפול, יש לעדכן על כך במערכת על ידי סימון השדה &quot;הועבר לטסט&quot; / ניתן לבצע פעולה זו בלינק הבא: ${formUrl} / תודה, והמשך יום נעים"/>
 
     <core:choose>
-      <core:when test="${DEBUG_FLAG == 'false'}">
+      <core:when test="${!isDebug}">
         <core:catch var="mailError">
           <gel:email from="${email_from}" fromName="Clarity" to="${handlerEmail}" subject="${mailSubject}"><![CDATA[<div dir="rtl">
 <div>שלום</div>
@@ -264,7 +268,7 @@ The runs also confirmed that `signatures.test_implem` holds a user ID (the email
         <core:if test="${empty(handlerEmail)}">
           <gel:log level="WARN">Handler ${handlerName} has no email address</gel:log>
         </core:if>
-        <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${DEBUG_FLAG}). ${mailLog}</gel:log>
+        <gel:log level="INFO">Email NOT sent (DEBUG_FLAG = ${isDebug}). ${mailLog}</gel:log>
       </core:otherwise>
     </core:choose>
 
