@@ -9,7 +9,7 @@ aliases:
 canonical: true
 client: masha
 source: spec
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -18,7 +18,7 @@ domain: client
 
 Process 2 of 4 in the prod signature round ("פניה לחותם האחרון בפרוד", spec "משא תיאור פיתרון 4", 2026-12-29): when all the other signers have approved the move to prod, email the last signer to sign and choose the handler. "Prod" is the form's pipeline stage, not the environment. It is the counterpart of [[Masha Last Signer Email Script]]; the round is described in [[Masha Signature Rounds]].
 
-Status: script written on 2026-12-29. **Not yet created or tested in Clarity.** The sender address (`mail_from`) is not known and must be filled in before `DEBUG_FLAG` is `0`.
+Status: active and tested in app.proceed-ppm.com on 2026-12-29 with `DEBUG_FLAG` = `1` (see Test results). Real sending is not tested. The sender address (`mail_from`) is not known and must be filled in before `DEBUG_FLAG` is `0`.
 
 ## Differences from the test process
 
@@ -39,6 +39,20 @@ Everything else follows the decisions Yosef made for the test process: `DEBUG_FL
 5. In the **Start** step, one System Action > Custom Script, synchronous, with the script below. Connect Start straight to Finish.
 6. Set the Custom Script Parameter `DEBUG_FLAG` to `1`.
 7. Validate, then set the mode to Active.
+
+## Test results
+
+Run in app.proceed-ppm.com on 2026-12-29, on the test form FRM00000017 ("P2 PROD TEST - last signer & email"), `DEBUG_FLAG` = `1`. The process was made with Save As from the test process. The form's status was set to 4 by hand, not by the process that starts the round.
+
+| Case | Result |
+| --- | --- |
+| Tick while the form is in status 1 | Starts by itself; "No email needed", the form is not in the prod round |
+| Tick in status 4, others still missing | "No email yet", with the number of missing approvals |
+| Last missing regular signer ticks | Full email logged as "Email NOT sent (DEBUG_FLAG = 1)"; correct recipient, form name (with `&`), ID, prod wording and signatures link |
+| The last signer ticks, before and after the others have approved | The process does not start |
+| Approval is unticked | The process does not start |
+
+Not tested here: real sending, a form with no last signer or two of them, and a last signer with no email address. The first of these error checks (number of last signers) is the same code as in the test process, where it passed.
 
 ## Script
 
