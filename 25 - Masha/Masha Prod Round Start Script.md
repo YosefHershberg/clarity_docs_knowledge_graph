@@ -10,7 +10,7 @@ aliases:
 canonical: true
 client: masha
 source: spec
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -19,7 +19,7 @@ domain: client
 
 GEL script for "התנעת תהליך העלאה לפרוד 1 מתוך 4", written on 2026-12-29 at Yosef's request. Here "prod" is the form's stage, not a production environment. Copied from [[Masha Test Round Start Script]]; the differences in the spec are in [[Masha Signature Rounds]].
 
-Status: written, **not yet created or run in Clarity**.
+Status: created, active and tested in app.proceed-ppm.com on 2026-12-29 with `DEBUG_FLAG` = `1`, see [Test results](#Test%20results). Real sending is not tested: `email_from` is still empty.
 
 ## What differs from the test process
 
@@ -36,6 +36,24 @@ Status: written, **not yet created or run in Clarity**.
 4. Set the Custom Script Parameter `DEBUG_FLAG`: `1` in dev, `0` where emails should be sent. With `0`, `email_from` at the top of the script must be filled in.
 5. Validate and set to Active.
 6. In the form's blueprint: Actions > Edit > Add Process, name the action "העברה לפרוד", and publish. Users need the `Process - Start` right.
+7. In the same blueprint: Rules > New rule, type View Page, condition "הועבר לטסט" = No, action **Hide Actions** > "העברה לפרוד". The rule is called `Hide "העברה לפרוד" until moved to test`. This is the spec's "hide the prod process until הועבר לטסט is ticked".
+
+In app.proceed-ppm.com the process was made with Save As from `test_round_start`, so its script action has the name `prod_round_start` but still the ID `test_round_start` (Clarity does not allow changing it). This has no effect on the run. The button and rule are published on the blueprint "טפסים מש"א - חדש".
+
+## Test results
+
+Verified in app.proceed-ppm.com on 2026-12-29 on a form made for this test, `FRM00000020` "PROD1 TEST Start Round A&B", created from the template with one signer added twice. Started from the form as PPM Administrator.
+
+| Case | Result |
+|---|---|
+| New form, "הועבר לטסט" not ticked | Only "העברה לטסט" is shown |
+| "הועבר לטסט" ticked | `close_test_upload` set status 3, and the prod button appeared. With two buttons, Clarity shows them in an **Actions** menu |
+| Started in status 3 | Completed. The repeated row was deleted, status became 4, 4 emails were logged as "NOT sent", none for the last signer |
+| Started again in status 4 | Refused, nothing changed: "The prod round can start only from status 3" |
+
+- As in the test process, a refused start still shows "started successfully" on the form; the reason is only in Administration > Processes > Initiated > Messages, where the run stays in Error.
+- Not tested here: the script's own "הועבר לטסט" check (the button is hidden in that case), no or two last signers (same code as the test process), a signer without an address, and a user without administrator rights.
+- Right after the tick, the status showed "בהעברה לטסט" for a moment before `close_test_upload` set it to 3. The blueprint has older rules (2026-11-04) that change the status when form checkboxes are ticked, for test and for prod; probably one of them.
 
 ## Script
 
