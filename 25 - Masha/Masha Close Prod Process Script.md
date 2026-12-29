@@ -11,7 +11,7 @@ aliases:
 canonical: true
 client: masha
 source: spec
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -20,7 +20,7 @@ domain: client
 
 Script for "סגירת טיפול העלאה לפרוד תהליך 4 מתוך 4", based on the **spec** ("משא תיאור פיתרון 4", 2026-12-29). Yosef asked for the prod processes on 2026-12-29. "Prod" is the form's pipeline stage, not the environment.
 
-Status: **written, not yet created or run in Clarity**.
+Status: **created, active and tested in dev** (app.proceed-ppm.com, 2026-12-29), with `DEBUG_FLAG` = `1`. Results are under [[#Test in dev]]. Real sending of the emails is not tested.
 
 It is the test process in [[Masha Close Test Process Script]] with the prod fields, status and texts. The logic is the same.
 
@@ -33,6 +33,8 @@ It is the test process in [[Masha Close Test Process Script]] with the prod fiel
 5. Set the Custom Script Parameter `DEBUG_FLAG` to `1` in dev. The default is `0`, which sends emails.
 6. Validation tab > Validate All and Activate.
 
+In dev it was made with Save As from `close_test_upload`, so the action inside the Start Step still has the ID `close_test_upload_script` (Clarity does not allow changing it). Its name is "Close Prod Upload Script" and it holds the prod script.
+
 ## Behaviour
 
 - Ticks `move_prod` on every row of `change_data_base`, `extra_changes` and `files_forms`, then sets status 6 and `date_move_prod` to today, then emails.
@@ -41,6 +43,19 @@ It is the test process in [[Masha Close Test Process Script]] with the prod fiel
 - **Recipients:** all signers, once each. The spec contradicts itself: the steps say the "גורם מטפל" on the form, the background section says everyone in "חתימות". All signers is our assumption, told to Yosef on 2026-12-29 and not confirmed. Text: prod email 4 in [[Masha Signature Emails]].
 - `email_from` is empty until the sender is known (Q13 in [[Masha Forms Open Questions]]).
 - Not touched, because the spec does not list them: `move_prod_by` on the form, `move_prod_date` and `move_prod_by` on `change_data_base`, and the tab "העתקת תוכן טבלאות".
+
+## Test in dev
+
+2026-12-29, on test form FRM00000018 "P4 PROD TEST - close upload", created from the template, with 5 signers and 6 change rows (1 database change, 4 other changes, 1 file). `DEBUG_FLAG` = `1`.
+
+| Action on the form | Result |
+| --- | --- |
+| Tick "הועבר לטסט" | Only the test process `close_test_upload` started |
+| Tick "הועבר לפרוד" | Started and completed within a minute. Status became "הועבר לפרוד", "תאריך העברה לפרוד" became today, all 6 rows were ticked in "הועבר לפרוד", 5 emails were logged in full as `Email NOT sent (DEBUG_FLAG = 1)`, `problems: 0` |
+| Untick the box | Process did not start |
+| Tick the box again | Started again, `rows ticked: 0` because the rows were already ticked, `problems: 0` |
+
+Not tested in Clarity: sending the emails (`DEBUG_FLAG` = `0`, needs a mail server and `email_from`), and the failure paths (a REST call fails, the box is unticked).
 
 ## Script
 
