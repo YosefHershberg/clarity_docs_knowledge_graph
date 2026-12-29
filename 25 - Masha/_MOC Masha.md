@@ -48,6 +48,7 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 | [[Masha Signature Emails]] | Texts of the eight round emails, links, `DEBUG_FLAG` rule |
 | [[Masha Test Round Start Plan]] | Plan for test process 1 of 4: starting the signature round |
 | [[Masha Test Round Start Script]] | Setup and GEL script for test process 1 of 4 |
+| [[Masha Prod Round Start Script]] | `prod_round_start`: first process of the prod round, setup and GEL script |
 | [[Masha Forms Open Questions]] | Contradictions and gaps in the spec. **Read before building** |
 | [[Masha Close Test Process Script]] | Test process 4 of 4: script that closes the test upload |
 
@@ -73,3 +74,4 @@ If they conflict, the verified environment wins, and the conflict is recorded.
 |---|---|---|
 | "משא תיאור פיתרון 1" (Word), received 2026-12-22 | Form creation: 26.7.26. Signature rounds: 14.12.26 | Forms, signature rounds, form closing |
 | "משא תיאור פיתרון 2" (Word), received 2026-12-24 | Same dates | Newer version. Adds the email texts, updates the form creation steps |
+| "משא תיאור פיתרון 4" (Word), received 2026-12-29 | Same dates | Adds the names of the test processes and test step "status 9". Used for the prod round, see [[Masha Signature Rounds]] |

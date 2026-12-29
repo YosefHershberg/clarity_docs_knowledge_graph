@@ -77,3 +77,18 @@ The spec overview also deletes duplicate signers and the form creator at the sta
 - Set the flag to yes on every existing row of `change_data_base`, `extra_changes` and `files_forms`.
 
 The signer list is created in [[Masha Form Creation Process]].
+
+## Prod round compared with the test round
+
+Source: **spec** version 4 ("משא תיאור פיתרון 4", received 2026-12-29), read next to the test processes as built. The prod section gives no process names or IDs for the four parts. "Our reading" was told to Yosef on 2026-12-29 and is not confirmed.
+
+| # | Part | Difference from test in the spec | Our reading |
+|---|---|---|---|
+| 1 | Start | Status 4. Cannot start until "הועבר לטסט" (`move_treat_test`) is ticked. The duplicate-signer cleanup is not mentioned | Require the tick, and keep the duplicate check as in test |
+| 2 | Last signer | Same as test, on `approved_prod` in status 4, for signers who are not the last signer | Same as test |
+| 3 | Handler | The trigger is only filling in `prod_implem`; the last signer's approval is not mentioned. No step sets the status, although the status table lists 5 | As in test: needs both the approval and the handler, and sets status 5 |
+| 4 | Finish | The steps email the "גורם מטפל" on the form; the background section says all signers. Sets status 6, `date_move_prod` and `Move_prod` on the change rows | Email all signers, as in test |
+
+The spec ends with the question whether a form moves from test to prod automatically. Our reading: no, the button "העברה לפרוד" starts it, as the trigger of part 1 says.
+
+Part 1: [[Masha Prod Round Start Script]].
