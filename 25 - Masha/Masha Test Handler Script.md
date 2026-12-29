@@ -5,6 +5,7 @@ tags:
   - process
   - dev
 aliases:
+  - test_round_email_handler
   - test_round_notify_handler
   - test_round_handler
   - פניה לגורם המטפל
@@ -22,14 +23,22 @@ Process 3 of 4 in the test signature round ("פניה לגורם המטפל"): w
 
 Status: created, active and tested in app.proceed-ppm.com on 2026-12-28 with debug on (`DEBUG_FLAG` was `true` in the tests, now `1`). No real email has been sent yet, and `email_from` is still empty.
 
-The active process is `test_round_notify_handler`, since 2026-12-28. It replaced the first one, `test_round_handler`, which was deleted with its runs the same day (Yosef). Clarity locks a process's start options and steps once it has runs, even On Hold, so the start condition Yosef asked for was set on a copy (Properties > Save As). The script itself is not locked, see [[Masha Signature Emails#Sending rule]], so `email_from` can be filled in without a copy. The comment at the top of the script still names the old ID and condition.
+The active process is `test_round_email_handler`, since 2026-12-29. Clarity locks a process's start options and steps once it has runs, even On Hold, so each change of the start condition was made on a copy (Properties > Save As):
+
+| ID | Start condition | State |
+| --- | --- | --- |
+| `test_round_handler` | approval | deleted 2026-12-28 (Yosef) |
+| `test_round_notify_handler` | approval and handler | On Hold since 2026-12-29, named "Email Handler to Move to Test (old)"; Yosef asked to remove it |
+| `test_round_email_handler` | approval and handler, and both prod fields empty | active |
+
+The script is the same in all of them and is not locked, see [[Masha Signature Emails#Sending rule]], so `email_from` can be filled in without a copy. The comment at the top of the script still names the first ID and condition.
 
 ## Setup
 
 1. **Event Enabled** must be on for the object `signatures`. It is on (told by Yosef, 2026-12-24; seen in Studio, 2026-12-28).
-2. Administration > Data Administration > Processes > New. Name "Email Handler to Move to Test", ID `test_round_notify_handler`. Description: "When all signers have approved and a handler is chosen, emails the handler and updates the form status."
+2. Administration > Data Administration > Processes > New. Name "Email Handler to Move to Test", ID `test_round_email_handler`. Description: "When all signers have approved and a handler is chosen, emails the handler and updates the form status."
 3. Objects: primary object **חתימות** (`signatures`).
-4. Start Options: **Auto-start**, Start Event **Update**, condition `signatures.approved_test == 1 && signatures.test_implem != null` (told by Yosef, 2026-12-28: either field can start it, once the other is filled in), with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
+4. Start Options: **Auto-start**, Start Event **Update**, condition `signatures.approved_test == 1 && signatures.test_implem != null && signatures.approved_prod != 1 && signatures.prod_implem == null` (told by Yosef: either test field can start it, once the other is filled in, 2026-12-28; not in the prod round, 2026-12-29), with no condition on the previous value. Leave "Do not start a new process if one is already running" off, so that a handler chosen right after the approval is not missed.
 5. In the **Start step**, add one System Action > Custom Script, synchronous, holding the script below, then connect Start > Finish. No other steps (told by Yosef, 2026-12-28).
 6. In dev, set the Custom Script Parameter `DEBUG_FLAG` to `1`. Clarity left the value blank instead of showing the script's default (seen 2026-12-28), so type the value in every environment. The script treats a blank value as debug, so no email is sent.
 7. Before running with `DEBUG_FLAG` = `0`, fill in `email_from` at the top of the script. While it is empty, such a run logs an error and changes nothing.
@@ -37,7 +46,8 @@ The active process is `test_round_notify_handler`, since 2026-12-28. It replaced
 
 ## Behaviour
 
-- Every saved change to a row that is approved and has a גורם מטפל starts the process. The script decides whether there is something to do, and otherwise ends with "Nothing to do".
+- Every saved change to a row that is approved for test and has a test גורם מטפל starts the process, as long as אישור העברה לפרוד is not ticked and the prod גורם מטפל is empty. The script decides whether there is something to do, and otherwise ends with "Nothing to do".
+- If a form goes back to the test round after the last signer filled in a prod field, that field must be cleared first, or the process doesn't start (follows from the condition, not tested).
 - Exactly one last signer is required (told by Yosef). Otherwise an error is logged and nothing changes.
 - If the last signer signs before the others, nothing is sent, and the final approval **does not continue the process**. Yosef knows this and chose to keep the current start condition (2026-12-28), which replaces the choice of 2026-12-24 to wait for the others and then continue. The reason: the final approval is on a row without a גורם מטפל, so nothing starts and the form stays in status 2 until the last signer's row is saved again. The old condition, `signatures.approved_test == 1`, covers this case and both triggers. The spec doesn't check the other signers here.
 - Status 9 is set by this process (told by Yosef). The form's `test_implem` gets the handler from the signature row, because the spec says the form's field reflects it.
@@ -48,7 +58,22 @@ The active process is `test_round_notify_handler`, since 2026-12-28. It replaced
 
 ## Tests in Clarity
 
-### Current process, `test_round_notify_handler`
+### Current process, `test_round_email_handler`
+
+Run on 2026-12-29 on form FRM00000021 ("P3 TEST 2 - start condition"), with `DEBUG_FLAG` = `1`.
+
+| Case, on the last signer's row | Result |
+| --- | --- |
+| Prod fields never filled in; approval first, גורם מטפל second | Email logged, status 9 |
+| Prod fields never filled in; גורם מטפל first, approval second | Email logged, status 9 |
+| אישור העברה לפרוד ticked | Not started |
+| Prod גורם מטפל chosen as well | Not started |
+| אישור העברה לפרוד unticked, prod גורם מטפל still filled in | Not started |
+| Prod גורם מטפל cleared too, form in status 9 | Started, "Nothing to do", already notified |
+
+So the condition holds for an `approved_prod` that was never set and for one that was unticked.
+
+### Second process, `test_round_notify_handler` (condition: approval and handler)
 
 Run on 2026-12-28 on form FRM00000012.
 
