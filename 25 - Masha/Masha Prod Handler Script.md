@@ -10,7 +10,7 @@ aliases:
 canonical: true
 client: masha
 source: spec
-verified: false
+verified: true
 audience: dev
 domain: client
 ---
@@ -19,7 +19,7 @@ domain: client
 
 Process 3 of 4 in the prod signature round ("פניה לגורם המטפל בפרוד"): when the round is finished and the last signer chose a גורם מטפל, email that person and set the form to status 5, בהעברה לפרוד. "Prod" is the form's pipeline stage, not a production environment. Yosef asked for the prod processes on 2026-12-29. It is a copy of the test process in [[Masha Test Handler Script]] with the prod fields, statuses and texts. The round is described in [[Masha Signature Rounds]].
 
-Status (2026-12-29): script written, **not yet created or run in Clarity**.
+Status: created (as a Save As copy of `test_round_notify_handler`), active and tested in app.proceed-ppm.com on 2026-12-29 with `DEBUG_FLAG` = `1`. No real email has been sent, and `email_from` is still empty.
 
 ## What differs from test
 
@@ -55,10 +55,28 @@ If the last signer signs before the others, the final approval does not start th
 
 The remaining behaviour, such as failed emails and `DEBUG_FLAG`, is the same as in [[Masha Test Handler Script#Behaviour]].
 
+## Tests in Clarity
+
+Run on 2026-12-29 on form FRM00000019 ("P3 PROD TEST Notify Handler") with its five signers, through the UI. Results were read from the process messages and the form. The form's status was set to 4 by hand, not by the prod start process.
+
+| Case | Result |
+| --- | --- |
+| Only the approval, or only the גורם מטפל, filled in | Not started |
+| Both filled in, form in status 1 | Nothing to do |
+| Last signer done, four other signers missing | Nothing to do |
+| The other signers then approve | **Not started, the form stays in status 4** |
+| גורם מטפל first, approval second | Email logged, status 5, handler on the form |
+| Approval first, גורם מטפל second | Email logged, status 5, handler reported in the message |
+| Approval again at status 5, same handler | Nothing to do, already notified |
+| Handler replaced at status 5 | Email logged to the new handler, form updated |
+| Handler cleared | Not started |
+
+The REST name `p_prod_implem` works, and `signatures.prod_implem` holds a user ID (the email went to the person shown in the UI).
+
 ## Not verified
 
-- Everything in Clarity: the start condition, and the REST name `p_prod_implem`, which is assumed from `p_test_implem`.
 - Sending a real email.
+- No last signer, or two: tested only in the test process, whose code for this is the same.
 
 ## Script
 
