@@ -28,7 +28,7 @@ The active process is `test_round_email_handler`, since 2026-12-29. Clarity lock
 | ID | Start condition | State |
 | --- | --- | --- |
 | `test_round_handler` | approval | deleted 2026-12-28 (Yosef) |
-| `test_round_notify_handler` | approval and handler | On Hold since 2026-12-29, named "Email Handler to Move to Test (old)"; Yosef asked to remove it |
+| `test_round_notify_handler` | approval and handler | deleted 2026-12-29 (Yosef) |
 | `test_round_email_handler` | approval and handler, and both prod fields empty | active |
 
 The script is the same in all of them and is not locked, see [[Masha Signature Emails#Sending rule]], so `email_from` can be filled in without a copy. The comment at the top of the script still names the first ID and condition.
@@ -73,7 +73,7 @@ Run on 2026-12-29 on form FRM00000021 ("P3 TEST 2 - start condition"), with `DEB
 
 So the condition holds for an `approved_prod` that was never set and for one that was unticked.
 
-### Second process, `test_round_notify_handler` (condition: approval and handler)
+### Second process, `test_round_notify_handler` (condition: approval and handler, deleted)
 
 Run on 2026-12-28 on form FRM00000012.
 
