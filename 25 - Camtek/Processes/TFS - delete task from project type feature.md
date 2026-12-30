@@ -61,6 +61,18 @@ Selects the triggering task when delete_task = 0 and tfs_tasknum is not empty. I
   - Comment on the PUT says 'insert TFS Last Update' but the body clears the TFS link fields.
   - Session id is logged at INFO level (debug_flag defaults to 1).
 
+## Prod compared with dev
+Prod script: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type feature.gel.xml` (no key values; rebuilt from the dev export plus the prod difference).
+Source: **prod** script pasted by Yosef 2026-12-30, compared by reading with the **dev** export of 2026-11-24. The prod start condition and process settings were not checked.
+- One functional difference: prod reads the Azure DevOps key from `ODF_CA_API_TOKEN` (`active = 1`, `api_id = 'tfs'`); dev has the key hard-coded.
+- The project type filter (`type_in in ('2','7')`) has no effect in either, because of the missing parentheses and `!= null`. The start condition decides which projects are covered.
+
+## Version with clear error messages (not installed yet)
+Requested by Yosef, 2026-12-30. **Not yet run in Clarity.** Tested outside it: same Azure and Clarity calls as the current prod script, except when the Clarity login fails (it then stops before the Azure delete).
+- Prod: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type feature - clear errors.gel.xml`
+- Dev: `25 - Camtek/GEL Scripts/TFS - delete task from project type feature - clear errors (dev test).gel.xml` (never calls Azure; `simAzureCode` sets the simulated answer)
+- Same code as [[TFS - delete task from project type On Going]] apart from the title comment; the messages, behaviour changes and the `BPM-0519` case it cannot cover are described there.
+
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/TFS - delete task from project type feature.gel.xml` — 1 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.

@@ -1,0 +1,173 @@
+<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!--***************************************Get the session from the system Start ***********************************-->
+    <core:catch var="errorVar">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+    </core:catch>
+	<core:choose>
+		<core:when test="${errorVar != null}">
+			<gel:log level="ERROR">Database connection failed!</gel:log>
+		</core:when>
+		<core:otherwise>
+			<core:catch var="logicserror">
+				<gel:parameter var="debug_flag" default="1"/>
+		   
+				<!-- Login to XOG -->
+				<gel:parse file="../config/properties.xml" var="properties"/>
+				<util:tokenize delim="/" var="entryUrl">
+							<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+				</util:tokenize>
+				<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log>XOGURL has been set to ${XOGURL}</gel:log>
+				</core:if>
+				<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+				<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+				<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+				<core:set value="${secId.getUserName()}" var="xog_login"/>
+				<core:set value="${secId.getPWD()}" var="xog_password"/>
+				<core:set value="${secId.getSessionId()}" var="sessionID"/>
+				<core:if test="${debug_flag != 0}">
+							<gel:log category="XOG" level="INFO" message="Login successful to Clarity XOG web services with user ${xog_login} session ${sessionID}"/>
+				</core:if>
+			</core:catch>
+		</core:otherwise>
+	</core:choose>
+
+		<!-- GET TFS Token -->
+		<sql:query dataSource="${connect}" escapeText="false" var="TokenInfo">
+			<![CDATA[
+				SELECT id,'Bearer ' || p_key  JWT_TOKEN ,client API_CLIENT
+				FROM ODF_CA_API_TOKEN ocat
+				WHERE  ocat.active = 1 
+				and ocat.api_id = 'tfs'
+			]]>
+		</sql:query>
+		<core:set var="JWT_TOKEN" value="${TokenInfo.rows[0].JWT_TOKEN}"/>
+
+
+		<sql:query dataSource="${connect}" escapeText="false" var="deleteTask">
+								<![CDATA[	
+							
+										select tfs_tasknum ,ot.id , t.prprojectid
+										FROM odf_ca_task ot join prtask t on t.prid = ot.id
+										join inv_investments i on i.id = t.prprojectid 
+										JOIN odf_ca_inv ci ON ci.id=i.id
+										where  t.prid = ${gel_objectInstanceId} and
+										delete_task =0 and tfs_tasknum != '' or tfs_tasknum != null
+										and i.odf_object_code='project' and  ci.type_in in ('2','7')
+							]]>
+				</sql:query>
+
+			<core:if test="${deleteTask.getRowCount() != 0 }">
+						<gel:log>tfs_tasknum ${deleteTask.rows[0].tfs_tasknum}</gel:log>
+						<gel:log>tfs_tasknum ${gel_objectInstanceId}</gel:log>
+						
+						<core:set var="restResource" value="https://dev.azure.com/AzCamtek/Falcon/_apis/wit/workitems/${deleteTask.rows[0].tfs_tasknum}?api-version=7.1"/>
+						<gel:log>${restResource}</gel:log>
+						<core:new var="restUrl" className="java.net.URL">
+							<core:arg type="java.lang.String" value="${restResource}"/>
+						</core:new>
+						<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+						<core:expr value="${restConnection.setRequestProperty('Authorization', JWT_TOKEN)}"/>
+						<core:expr value="${restConnection.setRequestMethod('DELETE')}"/>
+						<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json-patch+json')}"/>
+						<core:expr value="${restConnection.setDoOutput(false)}"/>
+
+				
+						<core:choose>
+							<core:when test="${restConnection.getResponseCode() == 200}">
+								<gel:log >success : 200 </gel:log>
+								<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+							</core:when>
+							<core:otherwise>
+								<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+								<gel:log >${restConnection.getResponseCode()}</gel:log>
+								<gel:log >${restConnection.getErrorStream()}</gel:log>
+								<gel:log >NOT success </gel:log>
+							</core:otherwise>
+						</core:choose>
+						<core:new var="isr" className="java.io.InputStreamReader">
+							<core:arg type="java.io.InputStream" value="${is}"/>
+						</core:new>
+						<core:new var="br" className="java.io.BufferedReader">
+							<core:arg type="java.io.Reader" value="${isr}"/>
+						</core:new>
+						<core:new var="response" className="java.lang.StringBuffer"/>
+						<core:set var="nextLine" value="${br.readLine()}"/>
+						<core:while test="${nextLine != null}">
+							<core:expr value="${response.append(nextLine)}"/>
+							<core:set var="nextLine" value="${br.readLine()}"/>
+						</core:while>
+						<core:expr value="${br.close()}"/>
+						<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+						<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+						<core:set var="prjGson" value="${jsonElement.getAsJsonObject()}"/>
+						<gel:log level="INFO">result json:${prjGson}</gel:log>
+						<core:set var="DELETEID" value="${prjGson.get('id').getAsInt()}"/>
+						<gel:log level="INFO">Delete Work Item - task custFeatures  ID: ${DELETEID}</gel:log>
+						<!-- end DELETE api -->
+						
+						<!--	rest api : DELETE task from clarity if the work items deleted success from tfs -->
+						<core:if test="${DELETEID != null }">
+							
+								<!--rest api : PUT tasks : insert TFS Last Update -->
+								<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${deleteTask.rows[0].prprojectid}/tasks/${gel_objectInstanceId}"/>
+								<gel:log>${restResource}</gel:log>
+								<core:new var="restUrl" className="java.net.URL">
+									<core:arg type="java.lang.String" value="${restResource}"/>
+								</core:new>
+								<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+								<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+								<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+								<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+								<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+								<core:expr value="${restConnection.setDoOutput(true)}"/>
+								<core:set var="restBody" encode="false">
+									<![CDATA[
+										{
+                                          "p_LinkToTFS": "",
+										  "p_tfs_tasknum": ""
+										}
+									]]>
+								</core:set>
+								<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+								<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+									<core:arg type="java.lang.String" value="utf-8"/>
+								</core:invoke>
+								<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+								<core:choose>
+									<core:when test="${restConnection.getResponseCode() == 200}">
+										<gel:log >success : 200 </gel:log>
+										<core:invoke var="is" on="${restConnection}" method="getInputStream"/>
+									</core:when>
+									<core:otherwise>
+										<core:invoke var="is" on="${restConnection}" method="getErrorStream"/>
+										<gel:log >${restConnection.getResponseCode()}</gel:log>
+										<gel:log >${restConnection.getErrorStream()}</gel:log>
+										<gel:log >NOT success </gel:log>
+									</core:otherwise>
+								</core:choose>
+								<core:new var="isr" className="java.io.InputStreamReader">
+									<core:arg type="java.io.InputStream" value="${is}"/>
+								</core:new>
+								<core:new var="br" className="java.io.BufferedReader">
+									<core:arg type="java.io.Reader" value="${isr}"/>
+								</core:new>
+								<core:new var="response" className="java.lang.StringBuffer"/>
+								<core:set var="nextLine" value="${br.readLine()}"/>
+								<core:while test="${nextLine != null}">
+									<core:expr value="${response.append(nextLine)}"/>
+									<core:set var="nextLine" value="${br.readLine()}"/>
+								</core:while>
+								<core:expr value="${br.close()}"/>
+								<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+								<core:set var="jsonElement" value="${jsonParser.parse(response.toString())}"/>
+								<core:set var="prjGsonPutT" value="${jsonElement.getAsJsonObject()}"/>
+								<gel:log level="INFO">result json:${prjGsonPutT}</gel:log>
+								<!-- end PUT api -->
+						</core:if>
+							
+		
+			</core:if>
+</gel:script>
