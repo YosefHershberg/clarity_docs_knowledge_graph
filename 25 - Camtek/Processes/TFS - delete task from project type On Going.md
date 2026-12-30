@@ -81,6 +81,7 @@ Uploaded to **prod** by Yosef on 2026-12-30 (told by Yosef; not checked in prod)
 - Dev: `25 - Camtek/GEL Scripts/TFS - delete task from project type On Going - clear errors (dev test).gel.xml`. Not known to be installed in dev. It has no Azure call; `simAzureCode` sets the answer to simulate (200, 404, 401, 500).
 - Each failure logs one `ERROR` line with the reason, task, project, work item number and what to do next. Covered: database, task query, Clarity login, missing token, Azure 401/403/404/other/no answer, and Azure deleted but Clarity not updated.
 - Behaviour changes: the Clarity login is checked before the Azure delete; a failed Clarity update now puts the process in error; nothing to delete, or a task deleted during the run, is a `WARN`; the session ID is no longer logged. The query keeps only the conditions that had an effect.
+- A version of the earlier prod script with only the log messages changed also exists, not installed: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going - logs only.gel.xml`.
 - It does not change the `BPM-0519` case above, which fails before the script starts.
 - In stock Apache Jelly, a Java exception inside `${...}` or `core:expr` gives an empty value and is **not** caught by `core:catch`. The script therefore also checks for empty values. Not confirmed in Clarity's own Jelly.
 
