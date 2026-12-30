@@ -67,12 +67,12 @@ Source: **prod** script pasted by Yosef 2026-12-30, compared by reading with the
 - One functional difference: prod reads the Azure DevOps key from `ODF_CA_API_TOKEN` (`active = 1`, `api_id = 'tfs'`); dev has the key hard-coded.
 - The project type filter (`type_in in ('2','7')`) has no effect in either, because of the missing parentheses and `!= null`. The start condition decides which projects are covered.
 
-## Version with clear log messages (not installed yet)
-Yosef chose **log changes only** on 2026-12-30 (a version that also changed the error handling was set aside; it is in the git history). **Not yet run in Clarity.** Tested outside it: same calls, same failures and same ERROR lines as the current prod script in 16 scenarios and 216 data combinations.
-- Prod: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type feature - logs only.gel.xml`. No dev version: it calls the live Azure project.
-- Messages name the task, project and work item number, and say what to do next. The session ID is no longer logged. The task query also reads the task and project names, only for the messages.
-- Azure and Clarity failures are logged as `WARN`, not `ERROR`, because an `ERROR` line is believed to put the process in error. So a run can still finish as Completed after a failed delete: look for warnings in the process messages.
-- It cannot cover a task deleted before the script starts (`BPM-0519`, see [[TFS - delete task from project type On Going]]).
+## Version with clear error messages (not installed yet)
+Requested by Yosef, 2026-12-30. **Not yet run in Clarity.** Tested outside it: same Azure and Clarity calls as the current prod script, except when the Clarity login fails or there is no Azure token (it then stops before the Azure delete). Yosef confirmed on 2026-12-30 that this fuller version is the one wanted, not the logs-only one.
+- Prod: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type feature - clear errors.gel.xml`
+- Dev: `25 - Camtek/GEL Scripts/TFS - delete task from project type feature - clear errors (dev test).gel.xml` (never calls Azure; `simAzureCode` sets the simulated answer)
+- Same code as [[TFS - delete task from project type On Going]] apart from the title comment; the messages, behaviour changes and the `BPM-0519` case it cannot cover are described there.
+- Alternative, not chosen: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type feature - logs only.gel.xml` changes only the log messages.
 
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/TFS - delete task from project type feature.gel.xml` — 1 script(s).
