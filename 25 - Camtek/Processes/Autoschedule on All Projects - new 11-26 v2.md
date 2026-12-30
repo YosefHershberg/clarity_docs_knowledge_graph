@@ -63,4 +63,20 @@ Source: **prod**, *Initiated Processes*, all runs of the server days 18 and 30 D
 - Run time includes waiting in the queue, so triggered processes can look slow because others run at the same time.
 - Processes that make few or no task updates did not change.
 
+### Same dates in all of them
+Source: **prod**, *Initiated Processes*, every run from 7 to 30 December. Minutes per run, by start date.
+
+| Process | to 13 | 14 | 15 | 16 | 17-20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| This process (03:00) | 23-24 | 31 | 43 | 56 | 24-26 | 29 | 36 | 42 | 59 | 70 | 71 | 89 | 91 | 97 | 127 |
+| Autoschedule on All in Going (00:00) | 13-14 | 15 | 18 | 20 | 14-15 | 17 | 17 | 18 | error | 23 | 24 | 24 | 25 | 27 | 35 |
+| Assigned Resources Retro -V2 (21:30) | 2-6 | 9 | 10 | 3 | 2-3 | 5 | 7 | 11 | 15 | 15 | 15 | 17 | 21 | 32 | - |
+| Update project feature from task summery (19:50) | 3-4 | 8 | 12 | 4 | 3-4 | 6 | 8 | 12 | 17 | 18 | 17 | 19 | 23 | 28 | - |
+| Update delivery finish date- tifuli (20:05) | 1 | 4 | 5 | 1 | 1 | 2 | 3 | 5 | 9 | 10 | 12 | 13 | 15 | 18 | - |
+| update etc from clarity to tfs (3 a day, longest) | 0 | 3 | 3 | 3 | 0 | 1 | 1 | 2 | 3 | 3 | 3 | 3 | 4 | 5 | 5 |
+
+- Two waves: 14 to 16 December, and from 21 December on. The evening runs of 16 December were fast again, which fits the recovery at 15:06 that day.
+- *Update original etc by ETC* follows the same dates (0 to 1, then 2, 0, and up to 4).
+- Weaker match: *All in Going cmm* stayed at 3 to 6 until 29 December and jumped to 15 on 30 December. *Update milestone on in Going and CMM* was 0 every night and 6 only on 30 December. Both ran while most of that night's *trigert v3* runs were active (01:20 to 02:50), so overlap is a likely extra reason.
+
 Related: [[Autoschedule on All Projects - new]] · [[Autoschedule on All Projects]] · [[Unlock Projects after Autoschedule]] · [[Custom Autoschedule]] · [[_MOC Camtek]]
