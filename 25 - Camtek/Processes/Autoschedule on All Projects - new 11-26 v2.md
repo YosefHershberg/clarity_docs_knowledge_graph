@@ -91,6 +91,19 @@ Source: **prod**, `app-access` logs of both app servers together, and *Initiated
 - *Assigned Resources Retro -V2* (21:30): 10 and 12 batch PUTs on the same two evenings, about 17 s against 159 s each. In between: 10 on 15 December (58 s) and 11 on 23 December (53 s).
 - *Update original etc by ETC* went from 0 to 4 minutes; by its dev script it uses only SQL, no REST.
 - **End of November was not slow:** from 25 November to 2 December the scheduled processes took their normal times (this process 22 to 27 minutes, All in Going 13 to 14, Retro 3 to 5, task summery 3 to 4, etc processes 0 to 1).
-- Requests were matched to processes by time window and login, because the log does not name the process. Not separable for *All in Going cmm*, where other processes ran in the same minutes.
+- Requests were matched to processes by time window and login, because the log does not name the process.
+
+The other slower processes, same source and method. Each cell: updates / median time per update in seconds / run time in minutes.
+
+| Process | 15 Dec | 17-18 Dec (fast) | 23 Dec | 29-30 Dec |
+|---|---|---|---|---|
+| Update delivery finish date- tifuli (20:05) | 334 / 1.0 / 5 | 342 / 0.2 / 1 | 333 / 1.1 / 5 | 322 / 3.8 / 18 |
+| Autoschedule on All in Going cmm (02:00) | 100 / 0.7 / 4 | 94 / 0.3 / 3 | 90 / 0.6 / 4 | 79 / 3.7 / 15 |
+| Update task - tfs ... On going new trigert v3 | 1,342 runs / 1.8 / average 0.8 | 1,050 runs / 0.5 / average 0.1 | 1,196 runs / 1.6 / average 0.9 | 1,355 runs / 6.5 / average 2.4 |
+| Success at first time | 274 runs / not separated / average 0.7 | 245 runs / not separated / average 0.1 | 257 runs / not separated / average 0.8 | 273 runs / not separated / average 2.2 |
+
+- *Update Assigned Resources by Camtek Investment Type* sometimes has a very large run, on other days too: 599 updates on 15 December (16 minutes), 1,682 on 22 December (23), 1,356 on 23 December (27), 1,428 on 30 December (93). A second one on 30 December, started 12:02, had sent 1,345 updates by 13:31.
+- The *trigert v3* time per update comes from all logins that sent one or two task updates, so a few from other processes are included.
+- Not countable in this log: *update etc from clarity to tfs* and *Update original etc by ETC*, which by their dev scripts write to Clarity with SQL only. *Update milestone on in Going and CMM* sends only a handful of updates.
 
 Related: [[Autoschedule on All Projects - new]] · [[Autoschedule on All Projects]] · [[Unlock Projects after Autoschedule]] · [[Custom Autoschedule]] · [[_MOC Camtek]]
