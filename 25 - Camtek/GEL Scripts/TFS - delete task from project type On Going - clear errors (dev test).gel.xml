@@ -1,0 +1,186 @@
+<gel:script xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wss="http://www.boomi.com/connector/wss" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xog="http://www.niku.com/xog" xmlns:x="jelly:org.apache.commons.jelly.tags.xml.XMLTagLibrary" xmlns:util="jelly:util" xmlns:sql="jelly:sql" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:jelly="jelly:core" xmlns:nikuq="http://www.niku.com/xog/Query" xmlns:gel="jelly:com.niku.union.gel.GELTagLibrary" xmlns:file="jelly:com.niku.union.gel.FileTagLibrary" xmlns:core="jelly:core">
+	<!-- TFS - delete task from project type On Going - DEV TEST - clear error messages, never calls Azure (2026-12-30) -->
+	<!-- Every failure is logged as one ERROR line: what failed, on which task, project and work item, and what to do.
+	     An ERROR line also puts the process in error, so it shows in the process list.
+	     Not covered: a task that is deleted before this script starts. Clarity then fails with BPM-0519 before running any script. -->
+
+	<core:set var="taskInfo" value="Task ID ${gel_objectInstanceId}"/>
+	<core:set var="canContinue" value="1"/>
+
+	<!-- DEV TEST: the Azure answer to simulate. 200 = deleted, 404 = not found, 401 = bad token, 500 = Azure error -->
+	<core:set var="simAzureCode" value="404"/>
+
+	<!-- 1. Database connection -->
+	<core:catch var="dbError">
+		<gel:setDataSource dbId="Niku" var="connect"/>
+	</core:catch>
+	<core:if test="${dbError != null}">
+		<core:set var="canContinue" value="0"/>
+		<gel:log level="ERROR" message="TFS delete failed: no connection to the Clarity database. ${taskInfo}. Nothing was changed. Details: ${dbError}"/>
+	</core:if>
+
+	<!-- 2. The task to delete in Azure -->
+	<core:if test="${canContinue == 1}">
+		<core:catch var="queryError">
+			<sql:query dataSource="${connect}" escapeText="false" var="deleteTask">
+				<![CDATA[
+					select ot.tfs_tasknum, ot.id, t.prprojectid, t.prname task_name, i.name project_name, i.code project_code
+					FROM odf_ca_task ot
+					join prtask t on t.prid = ot.id
+					join inv_investments i on i.id = t.prprojectid
+					where t.prid = ${gel_objectInstanceId}
+					and ot.delete_task = 0
+					and ot.tfs_tasknum != ''
+				]]>
+			</sql:query>
+		</core:catch>
+		<core:choose>
+			<core:when test="${queryError != null}">
+				<core:set var="canContinue" value="0"/>
+				<gel:log level="ERROR" message="TFS delete failed: could not read the task from Clarity. ${taskInfo}. Nothing was changed. Details: ${queryError}"/>
+			</core:when>
+			<core:when test="${deleteTask.getRowCount() == 0}">
+				<core:set var="canContinue" value="0"/>
+				<gel:log level="WARN" message="TFS delete skipped: the task no longer exists, is Active again, or has no TFS Number. ${taskInfo}. Nothing was changed."/>
+			</core:when>
+			<core:otherwise>
+				<core:set var="tfsNum" value="${deleteTask.rows[0].tfs_tasknum}"/>
+				<core:set var="projectId" value="${deleteTask.rows[0].prprojectid}"/>
+				<core:set var="taskInfo" value="Task '${deleteTask.rows[0].task_name}' (ID ${gel_objectInstanceId}), project '${deleteTask.rows[0].project_name}' (${deleteTask.rows[0].project_code}), work item ${tfsNum}"/>
+			</core:otherwise>
+		</core:choose>
+	</core:if>
+
+	<!-- 3. Clarity session. Checked before the Azure delete, so that a login problem does not leave the task half done -->
+	<core:if test="${canContinue == 1}">
+		<core:catch var="loginError">
+			<gel:parse file="../config/properties.xml" var="properties"/>
+			<util:tokenize delim="/" var="entryUrl">
+				<gel:expr select="$properties//webServerInstance[@id='app']/@entryUrl"/>
+			</util:tokenize>
+			<core:set value="https://${entryUrl[1]}" var="XOGURL"/>
+			<core:new className="com.niku.union.security.DefaultSecurityIdentifier" var="secId"/>
+			<core:invokeStatic className="com.niku.union.security.UserSessionControllerFactory" method="getInstance" var="userSessionCtrl"/>
+			<core:set value="${userSessionCtrl.init('admin', secId)}" var="secId"/>
+			<core:set value="${secId.getSessionId()}" var="sessionID"/>
+		</core:catch>
+		<core:if test="${loginError != null or sessionID == null}">
+			<core:set var="canContinue" value="0"/>
+			<gel:log level="ERROR" message="TFS delete failed: could not open a Clarity session. ${taskInfo}. Nothing was changed. Details: ${loginError}"/>
+		</core:if>
+	</core:if>
+
+	<!-- 4. DEV TEST: Azure is NOT called. The answer is simulated from simAzureCode -->
+	<core:if test="${canContinue == 1}">
+		<core:set var="azureCode" value="${simAzureCode}"/>
+		<core:choose>
+			<core:when test="${simAzureCode == 200}">
+				<core:set var="azureBody" value='{"id":${tfsNum},"code":200}'/>
+			</core:when>
+			<core:otherwise>
+				<core:set var="azureBody" value='{"message":"Simulated Azure answer for a dev test"}'/>
+			</core:otherwise>
+		</core:choose>
+		<gel:log level="INFO" message="DEV TEST: Azure was not called. Simulated answer: HTTP ${azureCode}."/>
+	</core:if>
+
+	<!-- 5. Check the Azure answer -->
+	<core:if test="${canContinue == 1}">
+		<core:set var="azureMessage" value="${azureBody}"/>
+		<!-- Azure sends JSON: "message" on an error, "id" of the deleted item on success -->
+		<core:catch var="parseError">
+			<core:new var="jsonParser" className="com.google.gson.JsonParser"/>
+			<core:set var="jsonElement" value="${jsonParser.parse(azureBody)}"/>
+			<core:set var="azureJson" value="${jsonElement.getAsJsonObject()}"/>
+			<core:if test="${azureJson.has('message')}">
+				<core:set var="azureMessage" value="${azureJson.get('message').getAsString()}"/>
+			</core:if>
+			<core:if test="${azureJson.has('id')}">
+				<core:set var="DELETEID" value="${azureJson.get('id').getAsString()}"/>
+			</core:if>
+		</core:catch>
+		<core:if test="${azureMessage.length() > 300}">
+			<core:set var="azureMessage" value="${azureMessage.substring(0, 300)}"/>
+		</core:if>
+		<core:choose>
+			<core:when test="${azureCode == 200 and DELETEID != null}">
+				<gel:log level="INFO" message="Work item deleted in Azure. ${taskInfo}."/>
+			</core:when>
+			<core:when test="${azureCode == 404}">
+				<core:set var="canContinue" value="0"/>
+				<gel:log level="ERROR" message="TFS delete failed: Azure did not find the work item (HTTP 404). ${taskInfo}. It was probably deleted already, or the TFS Number is wrong. TFS Number was not cleared in Clarity: check the item in Azure, then clear it by hand. Azure says: ${azureMessage}"/>
+			</core:when>
+			<core:when test="${azureCode == 401 or azureCode == 403 or azureCode == 203 or azureCode == 302}">
+				<core:set var="canContinue" value="0"/>
+				<gel:log level="ERROR" message="TFS delete failed: Azure refused the token (HTTP ${azureCode}). ${taskInfo}. The token is expired, wrong, or not allowed to delete work items. Nothing was changed. Update the token (API Token list, 'tfs'), then press Retry. Azure says: ${azureMessage}"/>
+			</core:when>
+			<core:when test="${azureCode == 200}">
+				<core:set var="canContinue" value="0"/>
+				<gel:log level="ERROR" message="TFS delete not confirmed: Azure answered HTTP 200 but did not return the deleted item. ${taskInfo}. TFS Number was not cleared in Clarity. Check the token and the item in Azure. Azure says: ${azureMessage}"/>
+			</core:when>
+			<core:otherwise>
+				<core:set var="canContinue" value="0"/>
+				<gel:log level="ERROR" message="TFS delete failed: Azure answered HTTP ${azureCode}. ${taskInfo}. TFS Number was not cleared in Clarity. Check the item in Azure; if it is still there, press Retry. Azure says: ${azureMessage}"/>
+			</core:otherwise>
+		</core:choose>
+	</core:if>
+
+	<!-- 6. Clear TFS Number and TFS Link on the Clarity task -->
+	<core:if test="${canContinue == 1}">
+		<core:catch var="clarityError">
+			<core:set var="restResource" value="${XOGURL}/ppm/rest/v1/projects/${projectId}/tasks/${gel_objectInstanceId}"/>
+			<core:new var="restUrl" className="java.net.URL">
+				<core:arg type="java.lang.String" value="${restResource}"/>
+			</core:new>
+			<core:invoke var="restConnection" on="${restUrl}" method="openConnection"/>
+			<core:expr value="${restConnection.setRequestProperty('Authorization', 'authToken ' + sessionID)}"/>
+			<core:expr value="${restConnection.setRequestProperty('Cookie', 'sessionId=' + sessionID)}"/>
+			<core:expr value="${restConnection.setRequestMethod('PUT')}"/>
+			<core:expr value="${restConnection.setRequestProperty('Content-Type','application/json')}"/>
+			<core:expr value="${restConnection.setRequestProperty('x-api-force-patch','true')}"/>
+			<core:expr value="${restConnection.setDoOutput(true)}"/>
+			<core:set var="restBody" encode="false">
+				<![CDATA[
+					{
+						"p_LinkToTFS": "",
+						"p_tfs_tasknum": ""
+					}
+				]]>
+			</core:set>
+			<core:invoke var="restOs" on="${restConnection}" method="getOutputStream"/>
+			<core:invoke var="requestBytes" on="${restBody}" method="getBytes">
+				<core:arg type="java.lang.String" value="utf-8"/>
+			</core:invoke>
+			<core:expr value="${restOs.write(requestBytes, 0, size(requestBytes))}"/>
+			<core:expr value="${restOs.close()}"/>
+			<core:set var="clarityCode" value="${restConnection.getResponseCode()}"/>
+		</core:catch>
+		<core:choose>
+			<core:when test="${clarityError == null and clarityCode == 200}">
+				<gel:log level="INFO" message="TFS Number and TFS Link cleared in Clarity. ${taskInfo}."/>
+			</core:when>
+			<core:otherwise>
+				<!-- The task may have been deleted in Clarity while Azure was answering -->
+				<core:set var="taskStillThere" value="1"/>
+				<core:catch var="existsError">
+					<sql:query dataSource="${connect}" escapeText="false" var="taskExists">
+						<![CDATA[
+							select t.prid from prtask t where t.prid = ${gel_objectInstanceId}
+						]]>
+					</sql:query>
+					<core:if test="${taskExists.getRowCount() == 0}">
+						<core:set var="taskStillThere" value="0"/>
+					</core:if>
+				</core:catch>
+				<core:choose>
+					<core:when test="${taskStillThere == 0}">
+						<gel:log level="WARN" message="Work item deleted in Azure. The Clarity task was deleted meanwhile, so there was nothing left to clear. ${taskInfo}."/>
+					</core:when>
+					<core:otherwise>
+						<gel:log level="ERROR" message="Work item was deleted in Azure, but Clarity was NOT updated (HTTP code: ${clarityCode}). ${taskInfo}. Clear TFS Number and TFS Link on the task by hand. Do not press Retry: the item is already gone from Azure. Details: ${clarityError}"/>
+					</core:otherwise>
+				</core:choose>
+			</core:otherwise>
+		</core:choose>
+	</core:if>
+</gel:script>

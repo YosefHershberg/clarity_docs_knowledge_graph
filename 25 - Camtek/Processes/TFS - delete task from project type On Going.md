@@ -75,6 +75,15 @@ Source: **prod**, process messages and Global Audit Trail read 2026-12-27 (insta
 - Retry cannot work, because the task no longer exists. Cancel the run and handle the work item in Azure DevOps by hand.
 - Prevention: after setting Non Active, wait until *TFS Number* is empty, then delete the task.
 
+## Version with clear error messages (not installed yet)
+Requested by Yosef, 2026-12-30. **Not yet run in Clarity**; tested outside it with Apache Jelly, a test database and a fake Azure/Clarity server.
+- Prod: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going - clear errors.gel.xml` (Azure key from `ODF_CA_API_TOKEN`).
+- Dev: `25 - Camtek/GEL Scripts/TFS - delete task from project type On Going - clear errors (dev test).gel.xml`. It has no Azure call; `simAzureCode` sets the answer to simulate (200, 404, 401, 500).
+- Each failure logs one `ERROR` line with the reason, task, project, work item number and what to do next. Covered: database, task query, Clarity login, missing token, Azure 401/403/404/other/no answer, and Azure deleted but Clarity not updated.
+- Behaviour changes: the Clarity login is checked before the Azure delete; a failed Clarity update now puts the process in error; nothing to delete, or a task deleted during the run, is a `WARN`; the session ID is no longer logged. The query keeps only the conditions that had an effect.
+- It does not change the `BPM-0519` case above, which fails before the script starts.
+- In stock Apache Jelly, a Java exception inside `${...}` or `core:expr` gives an empty value and is **not** caught by `core:catch`. The script therefore also checks for empty values. Not confirmed in Clarity's own Jelly.
+
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/TFS - delete task from project type On Going.gel.xml` — 1 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.
