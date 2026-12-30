@@ -72,7 +72,7 @@ Source: **prod**, process messages read 2026-12-28. The prod script Yosef pasted
 | 27 Dec | 00:24 | 00:47 to 00:48 | failed 00:49 |
 | 28 Dec | 00:25 | 00:51 | failed 00:49 |
 
-- That the running autoschedule makes `clearLocks` wait is inferred from this match, not seen directly. On 26 December the unlock went through; whether that autoschedule had nothing to change or was cut short by the unlock is not known.
+- That the running autoschedule makes `clearLocks` wait was inferred from this match; the server logs now support it strongly (see below). On 26 December the unlock went through; whether that autoschedule had nothing to change or was cut short by the unlock is not known.
 - **Could another process have written those dates?** Unlikely. Between 00:25 and the date changes, the prod process list for 27 and 28 December (read 2026-12-28; 25 December not checked) shows only this process, [[Update predecssor_]], [[Cross Dependency Count Field]], [[Update assigned_resources from task to TFS - JOB]] and the 10-minute [[Change status from TFS to clatiry task of project On Going- JOB]]. By their dev scripts, only the last one writes Start/Finish, and it sends the current time (Clarity stores it as today at 08:00/17:00), while the 00:51 changes move hundreds of tasks to dates into January 2027, and summary durations too, in one minute. The [[Update task - tfs project type On going new trigert v3]] runs start with or after the date changes. The audit names only Administrator, so a REST call from outside Clarity is not ruled out.
 - The autoschedule itself is getting slower: about 3 to 9 minutes from submit to date changes on 19 to 23 December, 23 to 26 minutes on 25 to 28 December. Cause not known.
 - **Task audit of 28 December, 00:10 to 00:51 read in full (prod):** up to 00:24 only `Admin TFS monitoring` changes, 00:25 to 00:50 nothing, then all Start/Finish/Duration changes at 00:51. So no dates changed while the submitting process ran.
@@ -81,6 +81,24 @@ Source: **prod**, process messages read 2026-12-28. The prod script Yosef pasted
 - Exact duration: [[PRJ_TENTATIVE_SCHEDULES]] has `CREATED_DATE`, `PUBLISHED_DATE` and `AUTOSCHEDULE_JOB_ID`, but by the [[Jobs Reference]] the tentative plan is deleted when *Publish After Scheduling* is on, as it is here, so the row is probably gone. Not checked.
 - After the failed run of 2026-12-28, the 02:15 run found no locked projects.
 - HTTP 200 returns an HTML page, not JSON, and does not prove that the lock was removed.
+
+### Checked in the prod server logs (2026-12-30)
+Source: **prod**, *Server: Logs* (`security.logs`), files `app-access-2026-12-25` to `-30` on both app servers. Log times are UTC+11, so subtract 9 hours for Israel time. The last number before the session is the duration in milliseconds, and the line is written when the request ends. Times below are Israel time.
+
+| Night | Submit answered (took) | `clearLocks` sent | `clearLocks` finished on the server | Waited | Dates written (audit) |
+|---|---|---|---|---|---|
+| 25 Dec | 00:23:25 (5.5 s) | 00:34:02 | 00:46:09 | 12 min 7 s | 00:46 |
+| 26 Dec | 00:23:46 (5.7 s) | 00:34:03 | 00:34:03 | 0.2 s | none found |
+| 27 Dec | 00:23:54 (9.0 s) | 00:34:06 | 00:48:02 | 13 min 56 s | 00:47 to 00:48 |
+| 28 Dec | 00:24:32 (7.8 s) | 00:34:03 | 00:51:33 | 17 min 30 s | 00:51 |
+| 29 Dec | 00:27:11 (6.4 s) | 00:34:03 | 01:01:06 | 27 min 3 s | not checked |
+
+- **Asynchronous: confirmed.** The submit call returns in 5 to 9 seconds, and the dates are written 23 to 27 minutes later. The background log shows *Autoschedule Investment* (`autosched_project`) running as separate jobs on the background server.
+- **`clearLocks` waits for the autoschedule: strongly supported.** On all three nights that were compared it finished in the same minute as the date changes, however long that took. With no date changes (26 December) it took 0.2 s.
+- On 26 December the submit answer had a different size (1,142 bytes, 1,106 on the other nights), so that autoschedule may have been refused. The text of the answer is not in the log.
+- **Not proven:** no log line names what `clearLocks` waits for. A database lock held by the autoschedule until it saves is the likely reason. The background logs reach back only to 02:53 on 30 December, so the job's own start and end for these nights are gone.
+- **Open point:** on 25 and 27 December the server finished with HTTP 200 at 00:46 and 00:48, but the script still failed at 00:49, 15 minutes after sending. So the answer did not reach the script; a connection cut on the way is likely, not proven.
+- The `app-ca` log has many `Lock prImportExport held by user 1 requested by user 1` lines, but they do not name the job that holds the lock.
 
 **Decision (Yosef, 2026-12-28): the script is not being changed for now**, and the drafted fix was deleted (it is in git history, commit 8d1d5a6). It limited the wait for `clearLocks` to 2 minutes, logged a failed request as `WARN` and went on, and listed projects still locked at the end.
 

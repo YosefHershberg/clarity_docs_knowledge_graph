@@ -25,7 +25,7 @@ Camtek (semiconductor inspection equipment, Israel) runs Clarity SaaS with a hea
 > - Implementation partner account: **PPM Proceed** (creator of most processes). Camtek admins seen: Amit Shinar, Maya Dagan.
 
 > [!info] Clarity version
-> **16.5.0** in dev (Classic UX build `16.5.0.1768 01 212`, Modern UX build `16.5.0.768`). Source: **dev**, About screen, 2026-12-22. The prod version has not been checked.
+> **16.5.0** in dev (Classic UX build `16.5.0.1768 01 212`, Modern UX build `16.5.0.768`). Source: **dev**, About screen, 2026-12-22. **Prod** runs **16.4.3** (`16.4.3.1582 01 49`). Source: **prod**, header line of the server logs, 2026-12-30.
 
 > [!warning] The product notes describe 16.4.1
 > Folders `01`–`24`, including the table notes, are based on Clarity 16.4.1, one release behind Camtek's dev. For anything version-sensitive, check the table, column or endpoint in dev first.
