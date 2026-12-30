@@ -79,4 +79,18 @@ Source: **prod**, *Initiated Processes*, every run from 7 to 30 December. Minute
 - *Update original etc by ETC* follows the same dates (0 to 1, then 2, 0, and up to 4).
 - Weaker match: *All in Going cmm* stayed at 3 to 6 until 29 December and jumped to 15 on 30 December. *Update milestone on in Going and CMM* was 0 every night and 6 only on 30 December. Both ran while most of that night's *trigert v3* runs were active (01:20 to 02:50), so overlap is a likely extra reason.
 
+### Not caused by more updates at month end
+Source: **prod**, `app-access` logs of both app servers together, and *Initiated Processes*, read 2026-12-30. Each cell: number of task PUTs / median time in seconds, by log day.
+
+| Process | 18 Dec | 20 Dec | 23 Dec | 26 Dec | 28 Dec | 30 Dec |
+|---|---|---|---|---|---|---|
+| This process, 03:00 | 2,005 / 0.32 | 1,996 / 0.26 | 2,099 / 0.70 | 2,152 / 1.43 | 2,180 / 1.88 | 2,238 / 2.66 |
+| Autoschedule on All in Going, 00:00 | 395 / 0.26 | 391 / 0.19 | 398 / 0.71 | 390 / 1.71 | 387 / 1.86 | 436 / 3.05 |
+
+- *Update project feature from task summery* (19:50): 708 task PUTs on 17 December (4 minutes) and 692 on 29 December (28 minutes), plus 335 and 320 project PUTs.
+- *Assigned Resources Retro -V2* (21:30): 10 and 12 batch PUTs on the same two evenings, about 17 s against 159 s each.
+- *Update original etc by ETC* went from 0 to 4 minutes; by its dev script it uses only SQL, no REST.
+- **End of November was not slow:** from 25 November to 2 December the scheduled processes took their normal times (this process 22 to 27 minutes, All in Going 13 to 14, Retro 3 to 5, task summery 3 to 4, etc processes 0 to 1).
+- Requests were matched to processes by time window and login, because the log does not name the process. Not separable for *All in Going cmm*, where other processes ran in the same minutes.
+
 Related: [[Autoschedule on All Projects - new]] · [[Autoschedule on All Projects]] · [[Unlock Projects after Autoschedule]] · [[Custom Autoschedule]] · [[_MOC Camtek]]
