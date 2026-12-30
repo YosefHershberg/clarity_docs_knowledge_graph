@@ -62,8 +62,8 @@ Selects the triggering task when delete_task = 0 and tfs_tasknum is not empty. I
   - Session id is logged at INFO level (debug_flag defaults to 1).
 
 ## Prod compared with dev
-Prod script, paste-ready: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going.gel.xml` (no key values; rebuilt from the dev export plus the prod difference).
-Source: **prod** script pasted by Yosef 2026-12-27, compared by reading with the **dev** export of 2026-11-24. The prod start condition and process settings were not checked.
+**Prod has run a new script since 2026-12-30** (see *Version with clear error messages* below). The comparison here is about the script prod ran before that: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going - before 2026-12-30.gel.xml` (no key values; use it to go back).
+Source: **prod** script pasted by Yosef 2026-12-27 and again, unchanged, 2026-12-30, compared by reading with the **dev** export of 2026-11-24. The prod start condition and process settings were not checked.
 - One functional difference: prod reads the Azure DevOps key from `ODF_CA_API_TOKEN` (`'Bearer ' || p_key`, where `active = 1` and `api_id = 'tfs'`, first row used, no check that a row was found); dev has the key hard-coded.
 - The query's missing AND/OR parentheses are the same in prod. The OR branch is never true (`!= null`), so the query still returns only the triggering task; the type and parent checks rely on the start condition.
 
@@ -75,10 +75,10 @@ Source: **prod**, process messages and Global Audit Trail read 2026-12-27 (insta
 - Retry cannot work, because the task no longer exists. Cancel the run and handle the work item in Azure DevOps by hand.
 - Prevention: after setting Non Active, wait until *TFS Number* is empty, then delete the task.
 
-## Version with clear error messages (not installed yet)
-Requested by Yosef, 2026-12-30. **Not yet run in Clarity**; tested outside it with Apache Jelly, a test database and a fake Azure/Clarity server.
-- Prod: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going - clear errors.gel.xml` (Azure key from `ODF_CA_API_TOKEN`).
-- Dev: `25 - Camtek/GEL Scripts/TFS - delete task from project type On Going - clear errors (dev test).gel.xml`. It has no Azure call; `simAzureCode` sets the answer to simulate (200, 404, 401, 500).
+## Version with clear error messages (in prod since 2026-12-30)
+Uploaded to **prod** by Yosef on 2026-12-30 (told by Yosef; not checked in prod). No run in Clarity has been checked yet. Tested outside Clarity with Apache Jelly, a test database and a fake Azure/Clarity server: it makes the same Azure and Clarity calls as the previous prod script, except when the Clarity login fails.
+- Prod: `25 - Camtek/GEL Scripts/Prod/TFS - delete task from project type On Going.gel.xml` (Azure key from `ODF_CA_API_TOKEN`).
+- Dev: `25 - Camtek/GEL Scripts/TFS - delete task from project type On Going - clear errors (dev test).gel.xml`. Not known to be installed in dev. It has no Azure call; `simAzureCode` sets the answer to simulate (200, 404, 401, 500).
 - Each failure logs one `ERROR` line with the reason, task, project, work item number and what to do next. Covered: database, task query, Clarity login, missing token, Azure 401/403/404/other/no answer, and Azure deleted but Clarity not updated.
 - Behaviour changes: the Clarity login is checked before the Azure delete; a failed Clarity update now puts the process in error; nothing to delete, or a task deleted during the run, is a `WARN`; the session ID is no longer logged. The query keeps only the conditions that had an effect.
 - It does not change the `BPM-0519` case above, which fails before the script starts.
