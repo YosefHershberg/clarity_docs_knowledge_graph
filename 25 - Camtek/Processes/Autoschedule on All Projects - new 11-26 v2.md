@@ -43,4 +43,24 @@ Medians are from one app server; the other was read for 17, 20, 25 and 30 Decemb
 - **Likely cause, not proven:** dead rows piling up in tables used by task updates, not cleaned by PostgreSQL, with a cleanup on 16 December. It needs database access or Broadcom to confirm. Which table is not known.
 - The process log table holds 4.9 million informational messages (*Health Report*, flagged red). No link to this slowdown was found.
 
+### Other processes that got slower
+Source: **prod**, *Initiated Processes*, all runs of the server days 18 and 30 December (each from 15:00 Israel time the day before; 30 December until about 13:00). Minutes, from times shown to the minute. 18 December is the baseline: fast task updates and a similar number of triggered runs. 20 December was also read, but few triggered runs start on weekend nights.
+
+| Process | 18 Dec | 30 Dec |
+|---|---|---|
+| [[Autoschedule on All in Going]] (00:00) | 15 | 35 |
+| [[Autoschedule on All in Going cmm]] (02:00) | 3 | 15 |
+| [[Update Assigned Resources by Camtek Investment Type Retro -V2]] (21:30) | 3 | 32 |
+| [[Update project feature from task summery project On Going -JOB]] (19:50) | 4 | 28 |
+| [[Update delivery finish date- tifuli]] (20:05) | 1 | 18 |
+| [[Update milestone on in Going and CMM]] | under 1 | 6 |
+| [[update etc from clarity to tfs]] (3 runs) | under 1 | 5 each |
+| [[Update original etc by ETC]] | under 1 | 4 |
+| [[Update task - tfs project type On going new trigert v3]] | 1,050 runs, longest 1 | 1,355 runs, average 2.4, longest 10 |
+| [[אכלוס שדה Success at first time ברמת פרויקט]] | 245 runs, longest 1 | 273 runs, average 2.2, longest 10 |
+
+- [[Update Assigned Resources by Camtek Investment Type]] (every 2 minutes): many runs of 2 to 5 minutes on 30 December, and one of 93 minutes (09:46 to 11:19). Why that one took so long was not checked.
+- Run time includes waiting in the queue, so triggered processes can look slow because others run at the same time.
+- Processes that make few or no task updates did not change.
+
 Related: [[Autoschedule on All Projects - new]] · [[Autoschedule on All Projects]] · [[Unlock Projects after Autoschedule]] · [[Custom Autoschedule]] · [[_MOC Camtek]]
