@@ -75,6 +75,7 @@ Grep recipes over `25 - Camtek/Processes/` (frontmatter is one line per field):
 - [[TFS Integration]] — Clarity ⇄ Azure DevOps field mappings, sync rules, loop guards.
 - [[Process and Job Catalog]] — all 232 process definitions with mode (Active / On Hold / Draft) and the 44 *Execute a Process* jobs with cron.
 - [[Custom Autoschedule]] — the eight preparation steps and schedules per investment type.
+- [[Autoschedule on All Projects - new 11-26 v2]] — the version prod runs, and why its 03:00 run got slower in December 2026.
 - [[Task Completion and Actuals]] — ETC → Camtek Actual logic on 100 % completion.
 - [[Camtek Glossary]] — Hebrew ⇄ English terms used in the spec and in process names.
 ## Files

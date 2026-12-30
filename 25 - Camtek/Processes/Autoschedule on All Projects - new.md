@@ -30,6 +30,8 @@ Camtek **Active** process · object **none** · scheduled job `0 5,12 * * *` (�
 
 > Replacement for 'Autoschedule on All Projects' (v5.3, 15/11/2026).
 
+> [!info] Prod runs a later version, [[Autoschedule on All Projects - new 11-26 v2]]. Its slowdown of December 2026 is described there.
+
 ## Trigger
 No auto-start. Started by its scheduled job.
 
