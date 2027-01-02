@@ -86,6 +86,16 @@ Reads tfs_num and the feature status name for the project, then POSTs two milest
   - Milestone names look swapped against the phase lookup: 'Feature Completion' gets phase 2 (Validation Phase End) and 'Ready For Validation' gets phase 1 (Development Phase End); confirm intent.
   - Creating tasks fires task create triggers (create_task_project, create_task_OnGoing); the milestone filters in their SQL make them no-ops, but the start conditions still run.
 
+## Known problem: no TFS number for DevOnly features (prod)
+**prod**, checked in the process messages, audit trail and server logs on 2027-01-02.
+- **Symptom:** a new feature with Feature Type `DevOnly` (code 5) gets its tasks and milestones but no *TFS Number*. Seen on CL00003583 and its duplicate CL00003584, created 2026-12-31. The run still shows *Completed*, because the script only logs the failure.
+- **Error:** step *create in tfs*, `POST workitems/$ClarityFeature` returns 400: `TF401347: Invalid tree name given for work item -1, field 'System.AreaPath'`. The script sent `Falcon\SysCalib`.
+- **Cause:** the script maps `feature_type = '5'` to `Falcon\SysCalib`, which Azure DevOps no longer accepts. Work items of DevOnly features are now under `Falcon\DevOnly` (prod bg log, 2027-01-02), so the area was most likely renamed. The same value still worked on 2026-11-18 (CL00003468, work item 134006), so the change was made between 2026-11-18 and 2026-12-31. Azure itself was not opened to check.
+- **Control:** CL00003585, created one minute after the failed run with area `Falcon\Feature`, succeeded with the same endpoint.
+- **Fix (not applied yet):** map code 5 to `Falcon\DevOnly`. The dev exports of four processes hold the old value: this one, [[create task - tfs project type feature]], [[create task - tfs project type On going]] and [[TFS update project type feature and change name &status task v1]]. Check each prod script before changing it.
+- Do not re-run this process to repair a feature: it copies the template tasks and creates the milestones again.
+- **Unrelated 400:** [[Update Assigned Resources by Camtek Investment Type]] logs `Error : 400` on the same projects because it sends an empty resource ID (`"p_ass_res_filter": [ "" ]`) for a task. It does not affect the TFS number.
+
 ## Source
 Full export (start options, steps, post-conditions, GEL; secrets redacted): `25 - Camtek/GEL Scripts/Create task from feature template to project feature V1.gel.xml` — 3 script(s).
 Analysis text was written by an AI agent from that file; the start condition, schedule and file are exact.
