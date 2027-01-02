@@ -83,7 +83,7 @@ function toItem(f: Record<string, unknown>): Item {
     title: str(f["System.Title"]),
     ...readState(f["System.State"]),
     area: area.replace(/^Falcon\\/, "") || "Falcon",
-    assignee: str((f["System.AssignedTo"] as { displayName?: string } | undefined)?.displayName),
+    assignee: str((f["System.AssignedTo"] as { displayName?: string } | undefined)?.displayName).replace(/@.*$/, ""), // some display names are e-mail addresses
     parent: num(f["System.Parent"]),
     start: israelDay(f["Clarity.StartDate"]),
     target: israelDay(f["Clarity.TargetDate"]),
@@ -128,22 +128,24 @@ async function load(): Promise<Overview> {
     find(`[System.WorkItemType] = '${TASK}' AND [System.Parent] IN (${ids.join(", ")})`));
 
   const items = new Map<number, Item>();
-  const fetchItems = async (ids: number[]) => {
+  const fetchItems = async (ids: number[], into: Map<number, Item>) => {
     const pages = await pool(chunk(ids, 200), (page) =>
       query<{ value: ({ fields: Record<string, unknown> } | null)[] }>(token, "workitemsbatch",
         { ids: page, fields: FIELDS, errorPolicy: "omit" }));
-    for (const w of pages.flatMap((p) => p.value)) if (w) items.set(w.fields["System.Id"] as number, toItem(w.fields));
+    for (const w of pages.flatMap((p) => p.value)) if (w) into.set(w.fields["System.Id"] as number, toItem(w.fields));
   };
-  await fetchItems([...new Set([...live, ...moved, ...bugs, ...children.flat()])]);
+  await fetchItems([...new Set([...live, ...moved, ...bugs, ...children.flat()])], items);
 
-  // Names of parent items that were not loaded themselves (a completed feature, for example).
+  // Parents that were not loaded themselves (a completed feature, for example) are only used for their name.
   const parents = new Set<number>();
   for (const i of items.values()) if (i.parent && !items.has(i.parent)) parents.add(i.parent);
-  await fetchItems([...parents]);
+  const parentItems = new Map<number, Item>();
+  await fetchItems([...parents], parentItems);
 
   const loadedAt = new Date().toISOString();
   return {
     loadedAt, today: israelDay(loadedAt), items: [...items.values()],
+    parentTitles: Object.fromEntries([...parentItems.values()].map((p) => [p.id, p.title])),
     backlog: { features: backlogF.length, tasks: backlogT.length }, tasksWithoutState: noState.length,
   };
 }

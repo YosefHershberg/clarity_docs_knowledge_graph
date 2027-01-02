@@ -9,8 +9,8 @@ const PAGE = 100;
 type Column = "title" | "state" | "assignee" | "target" | "stateChanged";
 const COLUMNS: [Column, string][] = [["title", "Item"], ["state", "Status"], ["assignee", "Assigned to"], ["target", "Target date"], ["stateChanged", "Status since"]];
 
-export default function Items({ items, byId, today, filter: f, setFilter }:
-  { items: Item[]; byId: Map<number, Item>; today: string; filter: Filter; setFilter: (f: Filter) => void }) {
+export default function Items({ items, titles, today, filter: f, setFilter }:
+  { items: Item[]; titles: Record<number, string>; today: string; filter: Filter; setFilter: (f: Filter) => void }) {
   const [sort, setSort] = useState<{ by: Column; down: boolean }>({ by: "target", down: false });
   const [limit, setLimit] = useState(PAGE);
   const set = (p: Partial<Filter>) => { setLimit(PAGE); setFilter({ ...f, ...p }); };
@@ -69,13 +69,13 @@ export default function Items({ items, byId, today, filter: f, setFilter }:
           </tr></thead>
           <tbody>
             {rows.slice(0, limit).map((i) => {
-              const parent = i.parent ? byId.get(i.parent) : undefined;
+              const parent = i.parent ? titles[i.parent] : undefined;
               return (
                 <tr key={i.id}>
                   <td>{TYPE_LABEL[i.type] ?? i.type}</td>
                   <td className="title">
                     <a href={AZURE_ITEM_URL + i.id} target="_blank" rel="noreferrer" dir="auto">{i.title}</a> <small>{i.id}</small>
-                    {parent && <div className="parent"><bdi>{parent.title}</bdi></div>}
+                    {parent && <div className="parent"><bdi>{parent}</bdi></div>}
                   </td>
                   <td>{i.state}</td><td dir="auto">{i.assignee || "–"}</td>
                   <td className={isOverdue(i, today) ? "is-late" : ""}>{fullDay(i.target)}</td>

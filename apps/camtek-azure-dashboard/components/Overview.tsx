@@ -19,6 +19,7 @@ export default function Overview({ data, items, filtered, show }:
   const late = openTasks.filter((i) => isOverdue(i, today));
   const due = openTasks.filter((i) => i.target >= today && i.target <= soon);
   const bugs = items.filter((i) => (i.type === "Bug" || i.type === "Issue") && isOpen(i));
+  const proposed = bugs.filter((i) => i.state === "Proposed").length;
   const since = addDays(today, -6);
   const moved = [...features, ...tasks].filter((i) => israelDay(i.stateChanged) >= since);
   const finished = tasks.filter((i) => i.stage === "done" && israelDay(i.stateChanged) >= since);
@@ -28,7 +29,7 @@ export default function Overview({ data, items, filtered, show }:
     ["Tasks in work", openTasks.length, "Active, In Progress or Reopened", { type: TASK, open: true }],
     ["Overdue tasks", late.length, "In work, past the target date", { type: TASK, due: "overdue" }],
     ["Due in 14 days", due.length, `Tasks up to ${shortDay(soon)}`, { type: TASK, due: "soon" }],
-    ["Open bugs and issues", bugs.length, "Not resolved or closed", { type: "bugs", open: true }],
+    ["Open bugs and issues", bugs.length, `${proposed.toLocaleString("en-US")} of them only Proposed`, { type: "bugs", open: true }],
     ["Tasks completed", finished.length, "In the last 7 days", { type: TASK, state: "Completed", moved: true }],
   ];
 

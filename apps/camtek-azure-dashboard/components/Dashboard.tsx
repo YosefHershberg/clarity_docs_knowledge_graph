@@ -37,7 +37,7 @@ export default function Dashboard() {
 
   const areas = useMemo(() => [...new Set(data?.items.map((i) => i.area))].sort(), [data]);
   const items = useMemo<Item[]>(() => data?.items.filter((i) => !area || i.area === area) ?? [], [data, area]);
-  const byId = useMemo(() => new Map(data?.items.map((i) => [i.id, i])), [data]);
+  const titles = useMemo<Record<number, string>>(() => ({ ...data?.parentTitles, ...Object.fromEntries(data?.items.map((i) => [i.id, i.title]) ?? []) }), [data]);
   const show = (f: Partial<Filter>) => { setFilter({ ...NO_FILTER, ...f }); setTab("items"); window.scrollTo(0, 0); };
 
   return (
@@ -68,7 +68,7 @@ export default function Dashboard() {
         {data && tab === "overview" && <OverviewTab data={data} items={items} filtered={!!area} show={show} />}
         {data && tab === "features" && <FeaturesTab features={items.filter((i) => i.type === FEATURE)}
           tasks={data.items.filter((i) => i.type === TASK)} today={data.today} />}
-        {data && tab === "items" && <ItemsTab items={items} byId={byId} today={data.today} filter={filter} setFilter={setFilter} />}
+        {data && tab === "items" && <ItemsTab items={items} titles={titles} today={data.today} filter={filter} setFilter={setFilter} />}
       </main>
     </>
   );

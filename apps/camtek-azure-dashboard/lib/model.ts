@@ -24,6 +24,7 @@ export interface Overview {
   loadedAt: string;
   today: string;
   items: Item[];
+  parentTitles: Record<number, string>;
   backlog: { features: number; tasks: number };
   tasksWithoutState: number;
 }
