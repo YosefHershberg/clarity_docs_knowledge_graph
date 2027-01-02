@@ -32,6 +32,16 @@ domain: client
 
 Hammocks and milestones are never sent to TFS. A feature whose `orig_tfs` is set gets a *Duplicate of* link to that work item.
 
+## Reading Falcon (verified in the live project, 2027-01-02)
+Read-only survey with the `tfs` key. Source: **prod** Azure DevOps.
+- **Names:** the work item types are `ClarityFeature` and `ClarityTask`, without a space.
+- **Key access:** work items, iterations and teams. Repositories, pull requests, builds and pipelines return 401.
+- **States:** go by state name, not by Azure's category. Backlog, On Hold, Completed and Rejected are all in the category *Removed*. "In work" = Active, In Progress or Reopened. `Hold` and `Reopened` occur although the type does not define them, and 2,821 Clarity Tasks have no state. Case varies (`RESOLVED` / `Resolved`).
+- **Dates:** use `Microsoft.VSTS.Common.StateChangeDate`; the Activated, Resolved and Closed dates were empty in the sample. `Clarity.ReleaseDate` and `Camtek.ReleaseDate` are text. `Clarity.TargetDate` holds a time of day (mostly 17:00Z), so convert it to Israel time. Bugs and issues have no Clarity target date.
+- **Who changed it:** one service account makes the last change on almost all Clarity items, so *Changed By* and *Changed Date* say little about people.
+- **Limits:** a WIQL query fails above 20,000 results; `workitemsbatch` takes 200 ids.
+- **Local dashboard:** a read-only Next.js app built on this is in `apps/camtek-azure-dashboard` on branch `claude/project-thread-pih07j`, installed in `Downloads\projects\camtek-azure-dashboard` on Yosef's computer.
+
 ## Field mapping — Clarity Feature (Project → TFS)
 | TFS refname | TFS type | Clarity attribute | Notes |
 |---|---|---|---|
